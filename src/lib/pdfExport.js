@@ -511,6 +511,118 @@ export async function exportSchoolComparisonPdf({ schoolBreakdown, zoneBreakdown
     margin: { left: 14, right: 14 },
   });
 
+  currentY = doc.lastAutoTable.finalY + 8;
+
+  // Separate Sri Lankan GCE O/L School & Zone Summary Table (Strictly Additive)
+  const olZones = (zoneBreakdown || []).filter((z) => z.olMetrics);
+  const olSchools = (schoolBreakdown || []).filter((s) => s.olMetrics);
+  if (olZones.length > 0 || olSchools.length > 0) {
+    if (currentY > 215) {
+      doc.addPage();
+      currentY = 20;
+    }
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9.5);
+    doc.setTextColor(180, 83, 9); // amber-700
+    doc.text("Sri Lankan GCE O/L Breakdown (O/L Classes — Separate from Likert Metrics)", 14, currentY);
+    currentY += 3.5;
+
+    const olRows = [
+      ...olZones.map((z) => [
+        `Zone: ${z.zoneName}`,
+        String(z.olMetrics.evaluatedCount),
+        `${z.olMetrics.subjectPassRate.toFixed(1)}%`,
+        `${z.olMetrics.creditPlusRate.toFixed(1)}%`,
+        `${z.olMetrics.distinctionRate.toFixed(1)}%`,
+        z.olMetrics.compactCounts,
+      ]),
+      ...olSchools.map((s) => [
+        s.schoolName,
+        String(s.olMetrics.evaluatedCount),
+        `${s.olMetrics.subjectPassRate.toFixed(1)}%`,
+        `${s.olMetrics.creditPlusRate.toFixed(1)}%`,
+        `${s.olMetrics.distinctionRate.toFixed(1)}%`,
+        s.olMetrics.compactCounts,
+      ]),
+    ];
+
+    autoTable(doc, {
+      startY: currentY,
+      head: [["Zone / School", "O/L Records", "Pass (>=35%)", "Credit+ (>=50%)", "Distinction (>=75%)", "A / B / C / S / W"]],
+      body: olRows,
+      theme: "striped",
+      headStyles: { fillColor: [180, 83, 9], textColor: [255, 255, 255], fontStyle: "bold", fontSize: 7.2 },
+      bodyStyles: { fontSize: 7.2, textColor: [30, 41, 59] },
+      columnStyles: {
+        0: { fontStyle: "bold", width: 52 },
+        1: { halign: "center", width: 20 },
+        2: { halign: "center", fontStyle: "bold", width: 22 },
+        3: { halign: "center", width: 24 },
+        4: { halign: "center", width: 26 },
+        5: { halign: "center", width: 38 },
+      },
+      styles: { cellPadding: 2, lineWidth: 0.2, lineColor: [226, 232, 240] },
+      margin: { left: 14, right: 14 },
+    });
+
+    currentY = doc.lastAutoTable.finalY + 8;
+  }
+
+  // Separate Sri Lankan G.C.E. A/L School & Zone Summary Table (Strictly Additive)
+  const alZones = (zoneBreakdown || []).filter((z) => z.alMetrics);
+  const alSchools = (schoolBreakdown || []).filter((s) => s.alMetrics);
+  if (alZones.length > 0 || alSchools.length > 0) {
+    if (currentY > 215) {
+      doc.addPage();
+      currentY = 20;
+    }
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9.5);
+    doc.setTextColor(14, 116, 144); // cyan-700
+    doc.text("Sri Lankan G.C.E. A/L Breakdown (A/L Classes — Separate from Likert Metrics)", 14, currentY);
+    currentY += 3.5;
+
+    const alRows = [
+      ...alZones.map((z) => [
+        `Zone: ${z.zoneName}`,
+        String(z.alMetrics.evaluatedCount),
+        `${z.alMetrics.subjectPassRate.toFixed(1)}%`,
+        `${z.alMetrics.creditPlusRate.toFixed(1)}%`,
+        `${z.alMetrics.allSubjectsPassRate.toFixed(1)}%`,
+        z.alMetrics.compactCounts,
+      ]),
+      ...alSchools.map((s) => [
+        s.schoolName,
+        String(s.alMetrics.evaluatedCount),
+        `${s.alMetrics.subjectPassRate.toFixed(1)}%`,
+        `${s.alMetrics.creditPlusRate.toFixed(1)}%`,
+        `${s.alMetrics.allSubjectsPassRate.toFixed(1)}%`,
+        s.alMetrics.compactCounts,
+      ]),
+    ];
+
+    autoTable(doc, {
+      startY: currentY,
+      head: [["Zone / School", "A/L Records", "Pass (>=35%)", "Credit+ (>=50%)", "All-Subj Pass", "A / B / C / S / F"]],
+      body: alRows,
+      theme: "striped",
+      headStyles: { fillColor: [14, 116, 144], textColor: [255, 255, 255], fontStyle: "bold", fontSize: 7.2 },
+      bodyStyles: { fontSize: 7.2, textColor: [30, 41, 59] },
+      columnStyles: {
+        0: { fontStyle: "bold", width: 52 },
+        1: { halign: "center", width: 20 },
+        2: { halign: "center", fontStyle: "bold", width: 22 },
+        3: { halign: "center", width: 24 },
+        4: { halign: "center", width: 26 },
+        5: { halign: "center", width: 38 },
+      },
+      styles: { cellPadding: 2, lineWidth: 0.2, lineColor: [226, 232, 240] },
+      margin: { left: 14, right: 14 },
+    });
+  }
+
   // Page footers
   addPageFooters(doc);
 
@@ -568,12 +680,13 @@ export async function exportStudentRegisterPdf({ records, fileName, stats, filte
   let currentY = 35;
 
   // Summary Metrics Banner
-  const totalCount = records?.length || 0;
-  const totalMarks = records ? records.reduce((acc, r) => acc + (Number(r.marks) || 0), 0) : 0;
+  const numericRegisterRecords = (records || []).filter((r) => !r.isSpecialExamStatus && r.marks !== null && r.likertScore !== null);
+  const totalCount = numericRegisterRecords.length;
+  const totalMarks = numericRegisterRecords.reduce((acc, r) => acc + (Number(r.marks) || 0), 0);
   const avgMarks = totalCount > 0 ? (totalMarks / totalCount).toFixed(1) : "0.0";
-  const totalLikert = records ? records.reduce((acc, r) => acc + (Number(r.likertScore) || 0), 0) : 0;
+  const totalLikert = numericRegisterRecords.reduce((acc, r) => acc + (Number(r.likertScore) || 0), 0);
   const avgLikert = totalCount > 0 ? (totalLikert / totalCount).toFixed(2) : "0.00";
-  const passCount = records ? records.filter((r) => r.marks >= 40).length : 0;
+  const passCount = numericRegisterRecords.filter((r) => r.marks >= 40).length;
   const passRate = totalCount > 0 ? ((passCount / totalCount) * 100).toFixed(1) : "0.0";
 
   const boxWidth = (pageWidth - 28 - 9) / 4;
@@ -620,8 +733,8 @@ export async function exportStudentRegisterPdf({ records, fileName, stats, filte
     base.push(
       r.grade || "Grade 10",
       r.class || r.classVal || "Class A",
-      `${Number(r.marks).toFixed(1)}%`,
-      `Score ${r.likertScore}`,
+      r.isSpecialExamStatus ? (r.examStatus || "N/A") : `${Number(r.marks).toFixed(1)}%`,
+      r.isSpecialExamStatus ? "N/A" : `Score ${r.likertScore}`,
       r.likertLabel
     );
     return base;
@@ -718,7 +831,16 @@ function sanitizeFileNamePart(value) {
  * PART 4: EXPORT INDIVIDUAL STUDENT MULTI-SUBJECT REPORT AS PDF
  * ────────────────────────────────────────────────────────────
  */
-export async function exportIndividualStudentPdf({ studentProfile, summary, subjectRows, fileName, chartElementId }) {
+export async function exportIndividualStudentPdf({
+  studentProfile,
+  summary,
+  subjectRows,
+  examSummary = null,
+  olExamSummary = null,
+  alExamSummary = null,
+  fileName,
+  chartElementId,
+}) {
   if (!studentProfile || !summary || !subjectRows || subjectRows.length === 0) return;
 
   const doc = new jsPDF({
@@ -817,7 +939,38 @@ export async function exportIndividualStudentPdf({ studentProfile, summary, subj
     doc.text(valText, x + 3, currentY + 11.5);
   });
 
-  currentY += boxHeight + 7;
+  currentY += boxHeight + 5;
+
+  // Separate Sri Lankan GCE O/L or G.C.E. A/L Result Summary Box (Alongside Likert KPIs)
+  const examSummaries = [olExamSummary, alExamSummary].filter(Boolean);
+  if (examSummaries.length === 0 && examSummary) examSummaries.push(examSummary);
+
+  examSummaries.forEach((exam) => {
+    const isOL = exam.examType === "OL";
+    doc.setFillColor(isOL ? 255 : 236, isOL ? 251 : 254, isOL ? 235 : 255);
+    doc.setDrawColor(isOL ? 252 : 165, isOL ? 211 : 243, isOL ? 77 : 252);
+    doc.roundedRect(14, currentY, pageWidth - 28, 12, 2, 2, "FD");
+
+    doc.setFillColor(isOL ? 245 : 6, isOL ? 158 : 182, isOL ? 11 : 212);
+    doc.rect(14, currentY, 1.8, 12, "F");
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7);
+    doc.setTextColor(isOL ? 180 : 14, isOL ? 83 : 116, isOL ? 9 : 144);
+    doc.text(`${exam.summaryLabel}: ${exam.summaryString}`, 19, currentY + 5);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(6.8);
+    doc.setTextColor(51, 65, 85);
+    const detailLine = isOL
+      ? `O/L Passed (>=35%): ${exam.passedCount}/${exam.totalSubjects}   |   Credit Passes (>=50%): ${exam.creditCount}   |   Distinctions (>=75%): ${exam.distinctionCount}`
+      : `A/L Passed (>=35%): ${exam.passedCount}/${exam.totalSubjects}   |   Credit Passes (>=50%): ${exam.creditCount}   |   3-Subject Status: ${exam.threeSubjectPassStatus}`;
+    doc.text(detailLine, 19, currentY + 9.5);
+
+    currentY += 14.5;
+  });
+
+  currentY += 2;
 
   // Visual Chart Capture
   if (chartElementId) {
@@ -830,14 +983,14 @@ export async function exportIndividualStudentPdf({ studentProfile, summary, subj
       currentY += 3.5;
 
       const imgWidth = pageWidth - 28;
-      const imgHeight = 60;
+      const imgHeight = 56;
       doc.addImage(chartImg, "PNG", 14, currentY, imgWidth, imgHeight);
-      currentY += imgHeight + 7;
+      currentY += imgHeight + 6;
     }
   }
 
   // Subject-by-Subject Breakdown Table
-  if (currentY > 215) {
+  if (currentY > 210) {
     doc.addPage();
     currentY = 20;
   }
@@ -845,46 +998,63 @@ export async function exportIndividualStudentPdf({ studentProfile, summary, subj
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
   doc.setTextColor(15, 23, 42);
-  doc.text("Subject-Wise Performance Breakdown & Benchmark Comparison", 14, currentY);
+  doc.text("Subject-Wise Breakdown: Likert & Sri Lankan GCE Grading", 14, currentY);
   currentY += 3.5;
 
   const formatDiff = (val) => {
-    const num = Number(val) || 0;
+    if (val === null || val === undefined || isNaN(Number(val))) return "-";
+    const num = Number(val);
     return `${num >= 0 ? "+" : ""}${num.toFixed(1)}%`;
   };
 
-  const hasRowCategory = subjectRows.some((r) => r.classCategory && r.classCategory !== "Unspecified");
+  const hasGce = subjectRows.some((r) => Boolean(r.gceGrade));
+  const gceHeader =
+    examSummaries.length === 1 ? examSummaries[0].gradeColumnHeader : "GCE Grade";
 
-  const headRow = hasRowCategory
-    ? ["Subject", "Category", "Grade", "Class", "Marks", "Likert", "Tier", "Status", "School Avg", "Cohort Avg"]
+  const headRow = hasGce
+    ? ["Subject", "Marks", "Likert", "Tier", gceHeader, "Meaning", "GCE >=35%", "School Avg", "Cohort Avg"]
     : ["Subject", "Grade", "Class", "Marks", "Likert", "Tier", "Status", "School Avg (Diff)", "Cohort Avg (Diff)"];
 
   const bodyRows = subjectRows.map((row) => {
-    const statusText = row.passed ? "Pass" : "Fail";
-    const schoolStr = `${row.schoolMean.toFixed(1)}% (${formatDiff(row.diffFromSchool)})`;
-    const cohortStr = `${row.cohortMean.toFixed(1)}% (${formatDiff(row.diffFromCohort)})`;
+    const marksText = row.isSpecialExamStatus ? (row.examStatus || "N/A") : `${row.marks.toFixed(1)}%`;
+    const likertText = row.isSpecialExamStatus ? "N/A" : `${row.likertScore} / 5`;
+    const schoolStr = row.isSpecialExamStatus
+      ? `${row.schoolMean.toFixed(1)}%`
+      : `${row.schoolMean.toFixed(1)}% (${formatDiff(row.diffFromSchool)})`;
+    const cohortStr = row.isSpecialExamStatus
+      ? `${row.cohortMean.toFixed(1)}%`
+      : `${row.cohortMean.toFixed(1)}% (${formatDiff(row.diffFromCohort)})`;
 
-    if (hasRowCategory) {
+    if (hasGce) {
+      const gGrade = row.gceGrade ? row.gceGrade.grade : "-";
+      const gMeaning = row.gceGrade ? row.gceGrade.meaning : "-";
+      const gStatus = !row.gceGrade
+        ? "-"
+        : row.gceGrade.isSpecial
+          ? row.gceGrade.code
+          : row.gceGrade.isPass
+            ? "Pass"
+            : "Fail";
       return [
         row.subject,
-        row.classCategory,
-        row.grade,
-        row.className,
-        `${row.marks.toFixed(1)}%`,
-        `${row.likertScore} / 5`,
+        marksText,
+        likertText,
         row.likertLabel,
-        statusText,
+        gGrade,
+        gMeaning,
+        gStatus,
         schoolStr,
         cohortStr,
       ];
     }
 
+    const statusText = row.isSpecialExamStatus ? (row.examStatus || "N/A") : (row.passed ? "Pass" : "Fail");
     return [
       row.subject,
       row.grade,
       row.className,
-      `${row.marks.toFixed(1)}%`,
-      `${row.likertScore} / 5`,
+      marksText,
+      likertText,
       row.likertLabel,
       statusText,
       schoolStr,
@@ -892,8 +1062,8 @@ export async function exportIndividualStudentPdf({ studentProfile, summary, subj
     ];
   });
 
-  const likertIdx = hasRowCategory ? 5 : 4;
-  const statusIdx = hasRowCategory ? 7 : 6;
+  const likertIdx = hasGce ? 2 : 4;
+  const statusIdx = hasGce ? 6 : 6;
 
   autoTable(doc, {
     startY: currentY,
@@ -904,24 +1074,23 @@ export async function exportIndividualStudentPdf({ studentProfile, summary, subj
       fillColor: [15, 23, 42],
       textColor: [255, 255, 255],
       fontStyle: "bold",
-      fontSize: 6.7,
+      fontSize: 6.4,
     },
     bodyStyles: {
-      fontSize: 6.7,
+      fontSize: 6.4,
       textColor: [30, 41, 59],
     },
-    columnStyles: hasRowCategory
+    columnStyles: hasGce
       ? {
-          0: { fontStyle: "bold", width: 24 },
-          1: { halign: "center", width: 17 },
-          2: { halign: "center", width: 14 },
-          3: { halign: "center", width: 13 },
-          4: { halign: "center", fontStyle: "bold", width: 13 },
-          5: { halign: "center", fontStyle: "bold", width: 13 },
-          6: { halign: "center", fontStyle: "bold", width: 19 },
-          7: { halign: "center", fontStyle: "bold", width: 12 },
-          8: { halign: "center", width: 28 },
-          9: { halign: "center", width: 29 },
+          0: { fontStyle: "bold", width: 25 },
+          1: { halign: "center", fontStyle: "bold", width: 13 },
+          2: { halign: "center", fontStyle: "bold", width: 12 },
+          3: { halign: "center", width: 18 },
+          4: { halign: "center", fontStyle: "bold", width: 15 },
+          5: { halign: "center", width: 25 },
+          6: { halign: "center", fontStyle: "bold", width: 14 },
+          7: { halign: "center", width: 30 },
+          8: { halign: "center", width: 30 },
         }
       : {
           0: { fontStyle: "bold", width: 28 },
@@ -935,7 +1104,7 @@ export async function exportIndividualStudentPdf({ studentProfile, summary, subj
           8: { halign: "center", width: 29 },
         },
     styles: {
-      cellPadding: 2,
+      cellPadding: 1.8,
       lineWidth: 0.2,
       lineColor: [226, 232, 240],
     },
@@ -957,25 +1126,26 @@ export async function exportIndividualStudentPdf({ studentProfile, summary, subj
     },
   });
 
-  currentY = doc.lastAutoTable.finalY + 8;
+  currentY = doc.lastAutoTable.finalY + 7;
 
   // Performance Interpretation Reference Note box
-  if (currentY < doc.internal.pageSize.getHeight() - 32) {
+  if (currentY < doc.internal.pageSize.getHeight() - 36) {
     doc.setFillColor(241, 245, 249); // slate-100
-    doc.roundedRect(14, currentY, pageWidth - 28, 20, 2, 2, "F");
+    doc.roundedRect(14, currentY, pageWidth - 28, 25, 2, 2, "F");
 
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(7.8);
+    doc.setFontSize(7.4);
     doc.setTextColor(15, 23, 42);
-    doc.text("Likert Scale & Pass Rate Reference:", 18, currentY + 5.5);
+    doc.text("Likert & Sri Lankan GCE Grading Scale Reference:", 18, currentY + 5);
 
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(7);
+    doc.setFontSize(6.6);
     doc.setTextColor(71, 85, 105);
     const refText =
-      "Score 5: Excellent (81-100%) | Score 4: Good (61-80%) | Score 3: Satisfactory (41-60%) | Score 2: Poor (21-40%) | Score 1: Very Poor (0-20%)\n" +
-      "Pass Threshold: Marks >= 40% | Overall Grade: A+ (4.50-5.00), A (4.00-4.49), B (3.50-3.99), C (3.00-3.49), D (2.50-2.99), E (<2.50)";
-    doc.text(refText, 18, currentY + 10.5);
+      "Likert Scale: 5=Excellent (81-100%) | 4=Good (61-80%) | 3=Satisfactory (41-60%) | 2=Poor (21-40%) | 1=Very Poor (0-20%) | Pass >=40%\n" +
+      "GCE O/L & G.C.E. A/L: A=Distinction (75-100) | B=Very Good Pass (65-74) | C=Credit Pass (50-64) | S=Ordinary Pass (35-49) | W/F=Fail (0-34)\n" +
+      "Special Codes: AB = Absent | X = Withheld / Undecided   |   Marks rounded via Math.round() before GCE letter-grade assignment.";
+    doc.text(refText, 18, currentY + 10);
   }
 
   // Reuse footer
@@ -985,4 +1155,163 @@ export async function exportIndividualStudentPdf({ studentProfile, summary, subj
   const safeId = sanitizeFileNamePart(studentProfile.id);
   const safeSchool = sanitizeFileNamePart(studentProfile.schoolName);
   doc.save(`Student_Report_${safeId}_${safeSchool}.pdf`);
+}
+
+/**
+ * ────────────────────────────────────────────────────────────
+ * PART 5: EXPORT SEPARATE SRI LANKAN GCE O/L OR G.C.E. A/L
+ *         LETTER GRADE DISTRIBUTION AS PDF
+ * ────────────────────────────────────────────────────────────
+ */
+export async function exportGceGradeDistributionPdf({
+  examType,
+  metrics,
+  fileName,
+  chartElementId,
+  filterContext = {},
+}) {
+  if (!metrics) return;
+
+  const isOL = examType === "OL";
+  const doc = new jsPDF({
+    orientation: "portrait",
+    unit: "mm",
+    format: "a4",
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const examName = isOL
+    ? "Sri Lankan GCE Ordinary Level (O/L)"
+    : "Sri Lankan G.C.E. Advanced Level (A/L)";
+  const subjectTxt = filterContext.subject && filterContext.subject !== "all" ? filterContext.subject : "All Subjects";
+  const gradeTxt = filterContext.grade && filterContext.grade !== "all" ? filterContext.grade : null;
+  const scopeParts = [isOL ? "O/L Classes" : "A/L Classes", subjectTxt];
+  if (gradeTxt) scopeParts.push(gradeTxt);
+
+  drawReportHeader(doc, {
+    title: isOL ? "GCE O/L Letter Grade Distribution" : "G.C.E. A/L Letter Grade Distribution",
+    subtitle: `${examName} • ${scopeParts.join(" • ")}`,
+    fileName,
+    totalRecords: metrics.evaluatedCount,
+  });
+
+  let currentY = 35;
+
+  // KPI Boxes
+  const kpis = isOL
+    ? [
+        { label: "O/L SUBJECT PASS (>=35%)", value: `${metrics.subjectPassRate.toFixed(1)}% (${metrics.subjectPassCount})`, color: [245, 158, 11] },
+        { label: "CREDIT & ABOVE (>=50%)", value: `${metrics.creditPlusRate.toFixed(1)}% (${metrics.creditPlusCount})`, color: [99, 102, 241] },
+        { label: "DISTINCTION (>=75%)", value: `${metrics.distinctionRate.toFixed(1)}% (${metrics.distinctionCount})`, color: [16, 185, 129] },
+        { label: "EVALUATED RECORDS", value: `${metrics.evaluatedCount}`, color: [6, 182, 212] },
+      ]
+    : [
+        { label: "A/L SUBJECT PASS (>=35%)", value: `${metrics.subjectPassRate.toFixed(1)}% (${metrics.subjectPassCount})`, color: [245, 158, 11] },
+        { label: "CREDIT & ABOVE (>=50%)", value: `${metrics.creditPlusRate.toFixed(1)}% (${metrics.creditPlusCount})`, color: [99, 102, 241] },
+        { label: "DISTINCTION (>=75%)", value: `${metrics.distinctionRate.toFixed(1)}% (${metrics.distinctionCount})`, color: [16, 185, 129] },
+        { label: "ALL-SUBJECTS PASS RATE", value: `${metrics.allSubjectsPassRate.toFixed(1)}% (${metrics.allSubjectsPassedStudents}/${metrics.totalStudents})`, color: [6, 182, 212] },
+      ];
+
+  const boxWidth = (pageWidth - 28 - 9) / 4;
+  const boxHeight = 16;
+  kpis.forEach((kpi, index) => {
+    const x = 14 + index * (boxWidth + 3);
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(x, currentY, boxWidth, boxHeight, 2, 2, "FD");
+    doc.setFillColor(...kpi.color);
+    doc.rect(x, currentY, 1.5, boxHeight, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(6.2);
+    doc.setTextColor(100, 116, 139);
+    doc.text(kpi.label, x + 3.2, currentY + 5);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.8);
+    doc.setTextColor(15, 23, 42);
+    const valText = doc.splitTextToSize(kpi.value, boxWidth - 4.5)[0];
+    doc.text(valText, x + 3.2, currentY + 12);
+  });
+
+  currentY += boxHeight + 8;
+
+  // Visual Chart Capture
+  if (chartElementId) {
+    const chartImg = await captureElementImage(chartElementId);
+    if (chartImg) {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`${isOL ? "GCE O/L" : "G.C.E. A/L"} Grade Distribution Chart`, 14, currentY);
+      currentY += 4;
+      const imgWidth = pageWidth - 28;
+      const imgHeight = 62;
+      doc.addImage(chartImg, "PNG", 14, currentY, imgWidth, imgHeight);
+      currentY += imgHeight + 8;
+    }
+  }
+
+  // Breakdown Table
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`${isOL ? "GCE O/L" : "G.C.E. A/L"} Letter Grade Breakdown`, 14, currentY);
+  currentY += 4;
+
+  let cumCount = 0;
+  const rows = (metrics.distribution || []).map((item) => {
+    cumCount += item.count;
+    const cumPct = metrics.evaluatedCount > 0 ? ((cumCount / metrics.evaluatedCount) * 100).toFixed(1) : "0.0";
+    return [
+      item.displayLabel,
+      item.meaning,
+      `${item.rangeLabel}%`,
+      String(item.count),
+      `${item.percentage.toFixed(1)}%`,
+      `${cumPct}%`,
+    ];
+  });
+
+  autoTable(doc, {
+    startY: currentY,
+    head: [["Grade", "Meaning", "Marks Range", "Count", "Proportion", "Cumulative %"]],
+    body: rows,
+    theme: "striped",
+    headStyles: {
+      fillColor: isOL ? [180, 83, 9] : [14, 116, 144],
+      textColor: [255, 255, 255],
+      fontStyle: "bold",
+      fontSize: 8,
+    },
+    bodyStyles: { fontSize: 8, textColor: [30, 41, 59] },
+    columnStyles: {
+      0: { fontStyle: "bold", width: 24 },
+      1: { fontStyle: "bold", width: 42 },
+      2: { halign: "center", width: 28 },
+      3: { halign: "center", fontStyle: "bold", width: 24 },
+      4: { halign: "center", fontStyle: "bold", width: 32 },
+      5: { halign: "center", width: 32 },
+    },
+    styles: { cellPadding: 2.5, lineWidth: 0.2, lineColor: [226, 232, 240] },
+    margin: { left: 14, right: 14 },
+  });
+
+  currentY = doc.lastAutoTable.finalY + 8;
+
+  const specialAB = metrics.specialCounts?.AB || 0;
+  const specialX = metrics.specialCounts?.X || 0;
+  if (specialAB > 0 || specialX > 0) {
+    doc.setFont("helvetica", "italic");
+    doc.setFontSize(7.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(
+      `Note: Special non-numeric entries excluded from numeric denominators — AB (Absent): ${specialAB}, X (Withheld/Undecided): ${specialX}.`,
+      14,
+      currentY
+    );
+  }
+
+  addPageFooters(doc);
+
+  const safeSubj = (filterContext.subject || "All_Subjects").replace(/\s+/g, "_");
+  doc.save(`${isOL ? "GCE_OL" : "GCE_AL"}_${safeSubj}_Grade_Distribution.pdf`);
 }

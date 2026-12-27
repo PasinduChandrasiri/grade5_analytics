@@ -74,6 +74,8 @@ export default function StudentDataTable({ records, stats, fileName, filterConte
       .sort((a, b) => {
         let valA = a[sortField];
         let valB = b[sortField];
+        if (valA === null || valA === undefined) return 1;
+        if (valB === null || valB === undefined) return -1;
         if (typeof valA === "string") valA = valA.toLowerCase();
         if (typeof valB === "string") valB = valB.toLowerCase();
         if (valA < valB) return sortOrder === "asc" ? -1 : 1;
@@ -379,19 +381,25 @@ export default function StudentDataTable({ records, stats, fileName, filterConte
                     {item.class || item.classVal || "Class A"}
                   </td>
                   <td className="py-2.5 px-3 sm:px-4 font-mono font-bold text-slate-100">
-                    {Number(item.marks).toFixed(1)}%
+                    {item.isSpecialExamStatus ? (item.examStatus || "N/A") : `${Number(item.marks).toFixed(1)}%`}
                   </td>
                   <td className="py-2.5 px-3 sm:px-4">
-                    <span
-                      className="inline-flex items-center justify-center w-6 h-6 rounded-lg font-black text-xs border"
-                      style={{
-                        backgroundColor: `${item.color}18`,
-                        color: item.color,
-                        borderColor: `${item.color}45`,
-                      }}
-                    >
-                      {item.likertScore}
-                    </span>
+                    {item.isSpecialExamStatus ? (
+                      <span className="inline-flex items-center justify-center px-1.5 h-6 rounded-lg font-bold text-[10px] border bg-slate-800 text-slate-400 border-slate-700">
+                        N/A
+                      </span>
+                    ) : (
+                      <span
+                        className="inline-flex items-center justify-center w-6 h-6 rounded-lg font-black text-xs border"
+                        style={{
+                          backgroundColor: `${item.color}18`,
+                          color: item.color,
+                          borderColor: `${item.color}45`,
+                        }}
+                      >
+                        {item.likertScore}
+                      </span>
+                    )}
                   </td>
                   <td className="py-2.5 px-3 sm:px-4">
                     <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${item.badgeBg}`}>

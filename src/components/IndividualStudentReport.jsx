@@ -184,6 +184,9 @@ export default function IndividualStudentReport({
         studentProfile: reportData.studentProfile,
         summary: reportData.summary,
         subjectRows: reportData.subjectRows,
+        examSummary: reportData.examSummary,
+        olExamSummary: reportData.olExamSummary,
+        alExamSummary: reportData.alExamSummary,
         fileName,
         chartElementId: "individual-student-chart-container",
       });
@@ -582,6 +585,83 @@ export default function IndividualStudentReport({
             </div>
           </div>
 
+          {/* Sri Lankan GCE O/L or G.C.E. A/L Result Summary (Alongside Likert KPIs) */}
+          {(reportData.olExamSummary || reportData.alExamSummary) && (
+            <div className="grid grid-cols-1 gap-3">
+              {[reportData.olExamSummary, reportData.alExamSummary]
+                .filter(Boolean)
+                .map((exam) => {
+                  const isOL = exam.examType === "OL";
+                  return (
+                    <div
+                      key={exam.examType}
+                      className={`rounded-xl p-3.5 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                        isOL
+                          ? "bg-amber-950/20 border-amber-500/30"
+                          : "bg-cyan-950/20 border-cyan-500/30"
+                      }`}
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`text-[10px] font-bold uppercase tracking-wider ${
+                              isOL ? "text-amber-300" : "text-cyan-300"
+                            }`}
+                          >
+                            {exam.summaryLabel}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-black font-mono border ${
+                              isOL
+                                ? "bg-amber-500/15 border-amber-500/40 text-amber-200"
+                                : "bg-cyan-500/15 border-cyan-500/40 text-cyan-200"
+                            }`}
+                          >
+                            {exam.summaryString}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400">
+                          {isOL
+                            ? `Sri Lankan GCE O/L scale (Pass ≥35%, Credit ≥50%, Distinction ≥75%)`
+                            : `Sri Lankan G.C.E. A/L scale (Pass ≥35%, Credit ≥50%, Distinction ≥75%)`}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0 text-[11px] font-semibold">
+                        <span className="px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800 text-slate-200">
+                          {isOL ? "O/L Passed (≥35%):" : "A/L Passed (≥35%):"}{" "}
+                          <strong className="font-mono text-emerald-400">
+                            {exam.passedCount}/{exam.totalSubjects}
+                          </strong>
+                        </span>
+                        {isOL ? (
+                          <span className="px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800 text-slate-200">
+                            Credit Passes (≥50%):{" "}
+                            <strong className="font-mono text-indigo-300">
+                              {exam.creditCount}
+                            </strong>
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800 text-slate-200">
+                            3-Subject Status:{" "}
+                            <strong
+                              className={
+                                exam.allSubjectsPassed || exam.passedCount >= 3
+                                  ? "text-emerald-400"
+                                  : "text-amber-300"
+                              }
+                            >
+                              {exam.threeSubjectPassStatus}
+                            </strong>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+
           {/* Visual Benchmark Comparison Chart */}
           <div className="space-y-2">
             <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
@@ -659,7 +739,7 @@ export default function IndividualStudentReport({
               Subject-Wise Breakdown Table
             </h4>
             <div className="overflow-x-auto rounded-xl border border-slate-800 -mx-1 sm:mx-0">
-              <table className="w-full text-left text-xs text-slate-300 min-w-[820px]">
+              <table className="w-full text-left text-xs text-slate-300 min-w-[1080px]">
                 <thead className="bg-slate-950 text-slate-400 font-semibold uppercase tracking-wider text-[11px] border-b border-slate-800">
                   <tr>
                     <th className="py-2.5 px-3 sm:px-4">Subject</th>
@@ -670,14 +750,26 @@ export default function IndividualStudentReport({
                     <th className="py-2.5 px-3 sm:px-4">Likert</th>
                     <th className="py-2.5 px-3 sm:px-4">Performance Tier</th>
                     <th className="py-2.5 px-3 sm:px-4">Status</th>
+                    {(reportData.olExamSummary || reportData.alExamSummary) && (
+                      <>
+                        <th className="py-2.5 px-3 sm:px-4 whitespace-nowrap">
+                          {reportData.examSummary && !(reportData.olExamSummary && reportData.alExamSummary)
+                            ? reportData.examSummary.gradeColumnHeader
+                            : "GCE Grade"}
+                        </th>
+                        <th className="py-2.5 px-3 sm:px-4 whitespace-nowrap">Meaning</th>
+                        <th className="py-2.5 px-3 sm:px-4 whitespace-nowrap">GCE Pass (&ge;35%)</th>
+                      </>
+                    )}
                     <th className="py-2.5 px-3 sm:px-4">vs School Mean</th>
                     <th className="py-2.5 px-3 sm:px-4">vs Cohort Mean</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
                   {reportData.subjectRows.map((row) => {
-                    const aboveSchool = row.diffFromSchool >= 0;
-                    const aboveCohort = row.diffFromCohort >= 0;
+                    const aboveSchool = row.diffFromSchool !== null && row.diffFromSchool >= 0;
+                    const aboveCohort = row.diffFromCohort !== null && row.diffFromCohort >= 0;
+                    const hasGceCols = Boolean(reportData.olExamSummary || reportData.alExamSummary);
                     return (
                       <tr key={row.rowKey} className="hover:bg-slate-800/30 transition-colors">
                         <td className="py-2.5 px-3 sm:px-4">
@@ -698,20 +790,26 @@ export default function IndividualStudentReport({
                         <td className="py-2.5 px-3 sm:px-4 text-slate-400 font-mono whitespace-nowrap">
                           {row.className}
                         </td>
-                        <td className="py-2.5 px-3 sm:px-4 font-mono font-bold text-slate-100">
-                          {row.marks.toFixed(1)}%
+                        <td className="py-2.5 px-3 sm:px-4 font-mono font-bold text-slate-100 whitespace-nowrap">
+                          {row.isSpecialExamStatus ? row.examStatus : `${row.marks.toFixed(1)}%`}
                         </td>
                         <td className="py-2.5 px-3 sm:px-4">
-                          <span
-                            className="inline-flex items-center justify-center w-6 h-6 rounded-lg font-black text-xs border"
-                            style={{
-                              backgroundColor: `${row.color}18`,
-                              color: row.color,
-                              borderColor: `${row.color}45`,
-                            }}
-                          >
-                            {row.likertScore}
-                          </span>
+                          {row.isSpecialExamStatus ? (
+                            <span className="inline-flex items-center justify-center px-1.5 h-6 rounded-lg font-bold text-[10px] border bg-slate-800 text-slate-400 border-slate-700">
+                              N/A
+                            </span>
+                          ) : (
+                            <span
+                              className="inline-flex items-center justify-center w-6 h-6 rounded-lg font-black text-xs border"
+                              style={{
+                                backgroundColor: `${row.color}18`,
+                                color: row.color,
+                                borderColor: `${row.color}45`,
+                              }}
+                            >
+                              {row.likertScore}
+                            </span>
+                          )}
                         </td>
                         <td className="py-2.5 px-3 sm:px-4">
                           <span
@@ -725,7 +823,11 @@ export default function IndividualStudentReport({
                           </span>
                         </td>
                         <td className="py-2.5 px-3 sm:px-4">
-                          {row.passed ? (
+                          {row.isSpecialExamStatus ? (
+                            <span className="inline-flex items-center gap-1 text-slate-400 font-semibold text-[11px]">
+                              {row.examStatus}
+                            </span>
+                          ) : row.passed ? (
                             <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold text-[11px]">
                               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                               Pass
@@ -737,43 +839,88 @@ export default function IndividualStudentReport({
                             </span>
                           )}
                         </td>
+                        {hasGceCols && (
+                          <>
+                            <td className="py-2.5 px-3 sm:px-4 whitespace-nowrap">
+                              {row.gceGrade ? (
+                                <span
+                                  className={`inline-flex items-center justify-center px-2 py-0.5 rounded-md font-black text-[11px] border ${row.gceGrade.badgeBg}`}
+                                >
+                                  {row.gceGrade.grade}
+                                </span>
+                              ) : (
+                                <span className="text-slate-500">—</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 sm:px-4 text-slate-300 font-medium whitespace-nowrap text-[11px]">
+                              {row.gceGrade ? row.gceGrade.meaning : "—"}
+                            </td>
+                            <td className="py-2.5 px-3 sm:px-4 whitespace-nowrap">
+                              {!row.gceGrade ? (
+                                <span className="text-slate-500">—</span>
+                              ) : row.gceGrade.isSpecial ? (
+                                <span className="text-slate-400 font-semibold text-[11px]">
+                                  {row.gceGrade.code}
+                                </span>
+                              ) : row.gceGrade.isPass ? (
+                                <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold text-[11px]">
+                                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                  Pass
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-rose-400 font-semibold text-[11px]">
+                                  <XCircle className="w-3.5 h-3.5 shrink-0" />
+                                  Fail
+                                </span>
+                              )}
+                            </td>
+                          </>
+                        )}
                         <td className="py-2.5 px-3 sm:px-4 font-mono whitespace-nowrap">
                           <div className="text-[11px] text-slate-400">
                             Avg: {row.schoolMean.toFixed(1)}%
                           </div>
-                          <div
-                            className={`inline-flex items-center gap-1 text-[11px] font-bold ${
-                              aboveSchool ? "text-emerald-400" : "text-rose-400"
-                            }`}
-                          >
-                            {aboveSchool ? (
-                              <TrendingUp className="w-3 h-3" />
-                            ) : (
-                              <TrendingDown className="w-3 h-3" />
-                            )}
-                            {aboveSchool
-                              ? `+${row.diffFromSchool.toFixed(1)}%`
-                              : `${row.diffFromSchool.toFixed(1)}%`}
-                          </div>
+                          {row.diffFromSchool === null ? (
+                            <div className="text-[11px] text-slate-500">—</div>
+                          ) : (
+                            <div
+                              className={`inline-flex items-center gap-1 text-[11px] font-bold ${
+                                aboveSchool ? "text-emerald-400" : "text-rose-400"
+                              }`}
+                            >
+                              {aboveSchool ? (
+                                <TrendingUp className="w-3 h-3" />
+                              ) : (
+                                <TrendingDown className="w-3 h-3" />
+                              )}
+                              {aboveSchool
+                                ? `+${row.diffFromSchool.toFixed(1)}%`
+                                : `${row.diffFromSchool.toFixed(1)}%`}
+                            </div>
+                          )}
                         </td>
                         <td className="py-2.5 px-3 sm:px-4 font-mono whitespace-nowrap">
                           <div className="text-[11px] text-slate-400">
                             Avg: {row.cohortMean.toFixed(1)}%
                           </div>
-                          <div
-                            className={`inline-flex items-center gap-1 text-[11px] font-bold ${
-                              aboveCohort ? "text-emerald-400" : "text-rose-400"
-                            }`}
-                          >
-                            {aboveCohort ? (
-                              <TrendingUp className="w-3 h-3" />
-                            ) : (
-                              <TrendingDown className="w-3 h-3" />
-                            )}
-                            {aboveCohort
-                              ? `+${row.diffFromCohort.toFixed(1)}%`
-                              : `${row.diffFromCohort.toFixed(1)}%`}
-                          </div>
+                          {row.diffFromCohort === null ? (
+                            <div className="text-[11px] text-slate-500">—</div>
+                          ) : (
+                            <div
+                              className={`inline-flex items-center gap-1 text-[11px] font-bold ${
+                                aboveCohort ? "text-emerald-400" : "text-rose-400"
+                              }`}
+                            >
+                              {aboveCohort ? (
+                                <TrendingUp className="w-3 h-3" />
+                              ) : (
+                                <TrendingDown className="w-3 h-3" />
+                              )}
+                              {aboveCohort
+                                ? `+${row.diffFromCohort.toFixed(1)}%`
+                                : `${row.diffFromCohort.toFixed(1)}%`}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );

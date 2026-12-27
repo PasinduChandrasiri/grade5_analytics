@@ -161,6 +161,39 @@ export default function SchoolComparisonChart({ schoolBreakdown, zoneBreakdown, 
                   </span>
                 )}
               </div>
+
+              {(zone.olMetrics || zone.alMetrics) && (
+                <div className="pt-2 border-t border-slate-900 grid grid-cols-1 gap-1.5 text-[10px]">
+                  {zone.olMetrics && (
+                    <div className="rounded-lg bg-amber-500/5 border border-amber-500/20 px-2.5 py-1.5 space-y-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-amber-300 uppercase tracking-wide">GCE O/L</span>
+                        <span className="font-mono text-slate-300">
+                          Pass: <strong className="text-emerald-400">{zone.olMetrics.subjectPassRate.toFixed(1)}%</strong>
+                          {" • "}C+: <strong className="text-indigo-300">{zone.olMetrics.creditPlusRate.toFixed(1)}%</strong>
+                        </span>
+                      </div>
+                      <div className="font-mono text-slate-400 truncate" title={zone.olMetrics.compactCounts}>
+                        {zone.olMetrics.compactCounts}
+                      </div>
+                    </div>
+                  )}
+                  {zone.alMetrics && (
+                    <div className="rounded-lg bg-cyan-500/5 border border-cyan-500/20 px-2.5 py-1.5 space-y-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-cyan-300 uppercase tracking-wide">G.C.E. A/L</span>
+                        <span className="font-mono text-slate-300">
+                          Pass: <strong className="text-emerald-400">{zone.alMetrics.subjectPassRate.toFixed(1)}%</strong>
+                          {" • "}C+: <strong className="text-indigo-300">{zone.alMetrics.creditPlusRate.toFixed(1)}%</strong>
+                        </span>
+                      </div>
+                      <div className="font-mono text-slate-400 truncate" title={zone.alMetrics.compactCounts}>
+                        {zone.alMetrics.compactCounts}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -254,6 +287,40 @@ export default function SchoolComparisonChart({ schoolBreakdown, zoneBreakdown, 
                   {isPositive ? `+${s.zoneDiffLikert.toFixed(2)}` : s.zoneDiffLikert.toFixed(2)}
                 </span>
               </div>
+
+              {/* Separate Sri Lankan GCE O/L & G.C.E. A/L Secondary Breakdown */}
+              {(s.olMetrics || s.alMetrics) && (
+                <div className="pt-2 border-t border-slate-900 space-y-1.5 text-[10px]">
+                  {s.olMetrics && (
+                    <div className="rounded-lg bg-amber-500/5 border border-amber-500/20 px-2.5 py-1.5 space-y-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-amber-300 uppercase tracking-wide">GCE O/L</span>
+                        <span className="font-mono text-slate-300">
+                          Pass: <strong className="text-emerald-400">{s.olMetrics.subjectPassRate.toFixed(1)}%</strong>
+                          {" • "}C+: <strong className="text-indigo-300">{s.olMetrics.creditPlusRate.toFixed(1)}%</strong>
+                        </span>
+                      </div>
+                      <div className="font-mono text-slate-400 truncate" title={s.olMetrics.compactCounts}>
+                        {s.olMetrics.compactCounts}
+                      </div>
+                    </div>
+                  )}
+                  {s.alMetrics && (
+                    <div className="rounded-lg bg-cyan-500/5 border border-cyan-500/20 px-2.5 py-1.5 space-y-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-cyan-300 uppercase tracking-wide">G.C.E. A/L</span>
+                        <span className="font-mono text-slate-300">
+                          Pass: <strong className="text-emerald-400">{s.alMetrics.subjectPassRate.toFixed(1)}%</strong>
+                          {" • "}C+: <strong className="text-indigo-300">{s.alMetrics.creditPlusRate.toFixed(1)}%</strong>
+                        </span>
+                      </div>
+                      <div className="font-mono text-slate-400 truncate" title={s.alMetrics.compactCounts}>
+                        {s.alMetrics.compactCounts}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}

@@ -1,3 +1,12 @@
+import {
+  parseSpecialExamStatus,
+  resolveExamCategory,
+  getGceGradeForRecord,
+  aggregateOLMetrics,
+  aggregateALMetrics,
+  evaluateStudentExamResult,
+} from "./sriLankanGrading.js";
+
 /**
  * Likert Scale Engine for Universal Subject Performance Evaluation
  * 
@@ -172,16 +181,22 @@ export function parseAndCleanCsvData(rawRows) {
       return;
     }
 
-    let cleanMarksStr = String(rawMarks ?? "").replace(/%/g, "").trim();
-    let numMarks = parseFloat(cleanMarksStr);
+    const rawMarksStr = String(rawMarks ?? "").replace(/%/g, "").trim();
+    const specialStatusObj = parseSpecialExamStatus(rawMarksStr);
 
-    if (isNaN(numMarks)) {
-      errors.push(`Row ${idx + 2}: Invalid marks percentage "${rawMarks}" for Student ID "${rawId || 'Unknown'}".`);
-      return;
+    let numMarks = null;
+    let likertObj = null;
+
+    if (!specialStatusObj) {
+      numMarks = parseFloat(rawMarksStr);
+      if (isNaN(numMarks)) {
+        errors.push(`Row ${idx + 2}: Invalid marks percentage "${rawMarks}" for Student ID "${rawId || 'Unknown'}".`);
+        return;
+      }
+      numMarks = Math.max(0, Math.min(100, numMarks));
+      likertObj = getLikertDetail(numMarks);
     }
 
-    numMarks = Math.max(0, Math.min(100, numMarks));
-    const likertObj = getLikertDetail(numMarks);
     const studentId = String(rawId || `STD-${String(records.length + 1).padStart(3, "0")}`).trim();
     const schoolName = String(rawSchool || "Default School").trim();
     const zoneName = String(rawZone || "Central Zone").trim();
@@ -189,21 +204,28 @@ export function parseAndCleanCsvData(rawRows) {
     const gradeVal = String(rawGrade || "Grade 10").trim();
     const classVal = String(rawClass || "Class A").trim();
     const subjectVal = String(rawSubject || "General").trim();
+    const examCategory = resolveExamCategory({ classCategory, grade: gradeVal });
 
     records.push({
       id: studentId,
-      marks: Math.round(numMarks * 100) / 100,
+      marks: specialStatusObj ? null : Math.round(numMarks * 100) / 100,
+      examStatus: specialStatusObj ? specialStatusObj.code : null,
+      examStatusLabel: specialStatusObj ? specialStatusObj.label : null,
+      isSpecialExamStatus: Boolean(specialStatusObj),
       school: schoolName,
       zoneName: zoneName || "Central Zone",
       classCategory,
+      examCategory,
       grade: gradeVal,
       class: classVal,
       classVal: classVal,
       subject: subjectVal,
-      likertScore: likertObj.score,
-      likertLabel: likertObj.label,
-      color: likertObj.color,
-      badgeBg: likertObj.badgeBg,
+      likertScore: likertObj ? likertObj.score : null,
+      likertLabel: likertObj ? likertObj.label : specialStatusObj.label,
+      color: likertObj ? likertObj.color : "#94A3B8",
+      badgeBg: likertObj
+        ? likertObj.badgeBg
+        : "bg-slate-700/40 text-slate-300 border-slate-600/50",
     });
   });
 
@@ -218,19 +240,24 @@ export function aggregateEvaluationData(records) {
     return null;
   }
 
-  const n = records.length;
-  const totalMarks = records.reduce((acc, r) => acc + r.marks, 0);
-  const meanMarks = totalMarks / n;
+  // Strictly preserve Likert calculations on numeric records (skipping AB/X safely)
+  const numericRecords = records.filter((r) => !r.isSpecialExamStatus && r.marks !== null && r.likertScore !== null);
+  const olMetrics = aggregateOLMetrics(records);
+  const alMetrics = aggregateALMetrics(records);
 
-  const totalLikert = records.reduce((acc, r) => acc + r.likertScore, 0);
-  const meanLikert = totalLikert / n;
+  const n = numericRecords.length;
+  const totalMarks = numericRecords.reduce((acc, r) => acc + r.marks, 0);
+  const meanMarks = n > 0 ? totalMarks / n : 0;
+
+  const totalLikert = numericRecords.reduce((acc, r) => acc + r.likertScore, 0);
+  const meanLikert = n > 0 ? totalLikert / n : 0;
 
   const grade = getSchoolGrade(meanLikert);
   const interpretation = getClassInterpretation(meanLikert);
 
   // Frequency count for the 5 Likert categories
   const freqMap = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
-  records.forEach(r => {
+  numericRecords.forEach(r => {
     freqMap[r.likertScore] = (freqMap[r.likertScore] || 0) + 1;
   });
 
@@ -247,9 +274,9 @@ export function aggregateEvaluationData(records) {
     };
   });
 
-  const marksList = records.map(r => r.marks);
-  const minMark = Math.min(...marksList);
-  const maxMark = Math.max(...marksList);
+  const marksList = numericRecords.map(r => r.marks);
+  const minMark = marksList.length > 0 ? Math.min(...marksList) : 0;
+  const maxMark = marksList.length > 0 ? Math.max(...marksList) : 0;
 
   // School breakdown
   const schoolsMap = {};
@@ -263,13 +290,14 @@ export function aggregateEvaluationData(records) {
 
   const schoolBreakdown = Object.values(schoolsMap).map((sObj) => {
     const list = sObj.list;
-    const sampleSize = list.length;
-    const totalL = list.reduce((acc, r) => acc + r.likertScore, 0);
-    const mLikert = totalL / sampleSize;
-    const totalM = list.reduce((acc, r) => acc + r.marks, 0);
-    const mMarks = totalM / sampleSize;
-    const passCount = list.filter(r => r.marks >= 40).length;
-    const passRate = (passCount / sampleSize) * 100;
+    const numList = list.filter((r) => !r.isSpecialExamStatus && r.marks !== null && r.likertScore !== null);
+    const sampleSize = numList.length;
+    const totalL = numList.reduce((acc, r) => acc + r.likertScore, 0);
+    const mLikert = sampleSize > 0 ? totalL / sampleSize : 0;
+    const totalM = numList.reduce((acc, r) => acc + r.marks, 0);
+    const mMarks = sampleSize > 0 ? totalM / sampleSize : 0;
+    const passCount = numList.filter(r => r.marks >= 40).length;
+    const passRate = sampleSize > 0 ? (passCount / sampleSize) * 100 : 0;
     const gradeLetter = getSchoolGrade(mLikert);
 
     const gradeBadgeColor = {
@@ -289,6 +317,8 @@ export function aggregateEvaluationData(records) {
       meanMarks: Math.round(mMarks * 100) / 100,
       passRate: Math.round(passRate * 10) / 10,
       grade: { letter: gradeLetter, color: gradeBadgeColor },
+      olMetrics: aggregateOLMetrics(list),
+      alMetrics: aggregateALMetrics(list),
     };
   });
 
@@ -304,11 +334,12 @@ export function aggregateEvaluationData(records) {
 
   const zoneBreakdown = Object.keys(zonesMap).map((zName) => {
     const list = zonesMap[zName];
-    const sampleSize = list.length;
-    const totalL = list.reduce((acc, r) => acc + r.likertScore, 0);
-    const mLikert = totalL / sampleSize;
-    const passCount = list.filter(r => r.marks >= 40).length;
-    const passRate = (passCount / sampleSize) * 100;
+    const numList = list.filter((r) => !r.isSpecialExamStatus && r.marks !== null && r.likertScore !== null);
+    const sampleSize = numList.length;
+    const totalL = numList.reduce((acc, r) => acc + r.likertScore, 0);
+    const mLikert = sampleSize > 0 ? totalL / sampleSize : 0;
+    const passCount = numList.filter(r => r.marks >= 40).length;
+    const passRate = sampleSize > 0 ? (passCount / sampleSize) * 100 : 0;
     const gradeLetter = getSchoolGrade(mLikert);
 
     const zoneSchools = schoolBreakdown.filter(s => s.zoneName === zName);
@@ -333,6 +364,8 @@ export function aggregateEvaluationData(records) {
       passRate: Math.round(passRate * 10) / 10,
       grade: { letter: gradeLetter, color: gradeBadgeColor },
       topSchool,
+      olMetrics: aggregateOLMetrics(list),
+      alMetrics: aggregateALMetrics(list),
     };
   });
 
@@ -356,6 +389,8 @@ export function aggregateEvaluationData(records) {
     distribution,
     schoolBreakdown,
     zoneBreakdown,
+    olMetrics,
+    alMetrics,
   };
 }
 
@@ -477,11 +512,12 @@ export function buildStudentGroups(records) {
   });
 
   return Array.from(map.values()).map((group) => {
+    const numRecords = group.records.filter((r) => !r.isSpecialExamStatus && r.marks !== null && r.likertScore !== null);
     const totalSubjects = group.records.length;
-    const totalMarks = group.records.reduce((acc, r) => acc + (Number(r.marks) || 0), 0);
-    const averageMarks = totalSubjects > 0 ? totalMarks / totalSubjects : 0;
-    const totalLikert = group.records.reduce((acc, r) => acc + (Number(r.likertScore) || 0), 0);
-    const meanLikert = totalSubjects > 0 ? totalLikert / totalSubjects : 0;
+    const totalMarks = numRecords.reduce((acc, r) => acc + (Number(r.marks) || 0), 0);
+    const averageMarks = numRecords.length > 0 ? totalMarks / numRecords.length : 0;
+    const totalLikert = numRecords.reduce((acc, r) => acc + (Number(r.likertScore) || 0), 0);
+    const meanLikert = numRecords.length > 0 ? totalLikert / numRecords.length : 0;
 
     const meaningfulCats = Array.from(
       new Set(
@@ -526,6 +562,7 @@ export function buildIndividualStudentReport(selectedStudent, records) {
   const schoolBySubject = new Map();
 
   records.forEach((r) => {
+    if (r.isSpecialExamStatus || r.marks === null) return;
     const subj = r.subject || "General";
     const cEntry = cohortBySubject.get(subj) || { sum: 0, count: 0 };
     cEntry.sum += Number(r.marks) || 0;
@@ -541,51 +578,73 @@ export function buildIndividualStudentReport(selectedStudent, records) {
 
   const subjectRows = selectedStudent.records.map((r, idx) => {
     const subject = r.subject || "General";
-    const marks = Number(r.marks) || 0;
+    const isSpecial = Boolean(r.isSpecialExamStatus || r.marks === null);
+    const marks = isSpecial ? null : Number(r.marks) || 0;
     const cohortEntry = cohortBySubject.get(subject);
     const schoolEntry = schoolBySubject.get(
       `${selectedStudent.schoolName}${STUDENT_KEY_SEPARATOR}${subject}`
     );
 
-    const cohortMean = cohortEntry && cohortEntry.count > 0 ? cohortEntry.sum / cohortEntry.count : marks;
-    const schoolMean = schoolEntry && schoolEntry.count > 0 ? schoolEntry.sum / schoolEntry.count : marks;
-    const diffFromSchool = marks - schoolMean;
-    const diffFromCohort = marks - cohortMean;
-    const passed = marks >= 40;
+    const cohortMean = cohortEntry && cohortEntry.count > 0 ? cohortEntry.sum / cohortEntry.count : (marks ?? 0);
+    const schoolMean = schoolEntry && schoolEntry.count > 0 ? schoolEntry.sum / schoolEntry.count : (marks ?? 0);
+    const diffFromSchool = isSpecial ? null : marks - schoolMean;
+    const diffFromCohort = isSpecial ? null : marks - cohortMean;
+    const passed = isSpecial ? false : marks >= 40;
+    const gceGrade = getGceGradeForRecord(r);
 
     return {
       rowKey: `${r.id}-${subject}-${idx}`,
       subject,
       classCategory: r.classCategory || "Unspecified",
+      examCategory: r.examCategory || resolveExamCategory(r),
       grade: r.grade || "Grade 10",
       className: r.class || r.classVal || "Class A",
-      marks: Math.round(marks * 100) / 100,
+      marks: isSpecial ? null : Math.round(marks * 100) / 100,
+      examStatus: r.examStatus || null,
+      isSpecialExamStatus: isSpecial,
       likertScore: r.likertScore,
       likertLabel: r.likertLabel,
       color: r.color,
       badgeBg: r.badgeBg,
       passed,
+      gceGrade,
       schoolMean: Math.round(schoolMean * 10) / 10,
       cohortMean: Math.round(cohortMean * 10) / 10,
-      diffFromSchool: Math.round(diffFromSchool * 10) / 10,
-      diffFromCohort: Math.round(diffFromCohort * 10) / 10,
+      diffFromSchool: diffFromSchool === null ? null : Math.round(diffFromSchool * 10) / 10,
+      diffFromCohort: diffFromCohort === null ? null : Math.round(diffFromCohort * 10) / 10,
     };
   });
 
   subjectRows.sort((a, b) => a.subject.localeCompare(b.subject));
 
+  const numericRows = subjectRows.filter((r) => !r.isSpecialExamStatus && r.marks !== null);
   const totalSubjects = subjectRows.length;
   const averageMarks =
-    totalSubjects > 0 ? subjectRows.reduce((acc, r) => acc + r.marks, 0) / totalSubjects : 0;
+    numericRows.length > 0
+      ? numericRows.reduce((acc, r) => acc + r.marks, 0) / numericRows.length
+      : 0;
   const meanLikert =
-    totalSubjects > 0 ? subjectRows.reduce((acc, r) => acc + r.likertScore, 0) / totalSubjects : 0;
-  const passedCount = subjectRows.filter((r) => r.passed).length;
-  const passRate = totalSubjects > 0 ? (passedCount / totalSubjects) * 100 : 0;
+    numericRows.length > 0
+      ? numericRows.reduce((acc, r) => acc + r.likertScore, 0) / numericRows.length
+      : 0;
+  const passedCount = numericRows.filter((r) => r.passed).length;
+  const passRate = numericRows.length > 0 ? (passedCount / numericRows.length) * 100 : 0;
   const grade = getSchoolGrade(meanLikert);
   const overallTier = getClassInterpretation(meanLikert);
   const avgLikertDetail = getLikertDetail(averageMarks);
 
-  const chartData = subjectRows.map((row) => ({
+  const olRecords = selectedStudent.records.filter((r) => resolveExamCategory(r) === "O/L Classes");
+  const alRecords = selectedStudent.records.filter((r) => resolveExamCategory(r) === "A/L Classes");
+  const olExamSummary = olRecords.length > 0 ? evaluateStudentExamResult(olRecords, "O/L Classes") : null;
+  const alExamSummary = alRecords.length > 0 ? evaluateStudentExamResult(alRecords, "A/L Classes") : null;
+  const primaryExamSummary =
+    olExamSummary && !alExamSummary
+      ? olExamSummary
+      : alExamSummary && !olExamSummary
+        ? alExamSummary
+        : olExamSummary || alExamSummary || null;
+
+  const chartData = numericRows.map((row) => ({
     subject: row.subject,
     studentMarks: row.marks,
     schoolMean: row.schoolMean,
@@ -614,6 +673,9 @@ export function buildIndividualStudentReport(selectedStudent, records) {
       tierBadgeBg: avgLikertDetail.badgeBg,
       tierColor: avgLikertDetail.color,
     },
+    examSummary: primaryExamSummary,
+    olExamSummary,
+    alExamSummary,
     subjectRows,
     chartData,
   };

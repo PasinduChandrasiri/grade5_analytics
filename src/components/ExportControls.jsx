@@ -124,6 +124,9 @@ export default function ExportControls({
         studentProfile: studentReportData.studentProfile,
         summary: studentReportData.summary,
         subjectRows: studentReportData.subjectRows,
+        examSummary: studentReportData.examSummary,
+        olExamSummary: studentReportData.olExamSummary,
+        alExamSummary: studentReportData.alExamSummary,
         fileName,
         chartElementId: "individual-student-chart-container",
       });
@@ -169,6 +172,9 @@ export default function ExportControls({
           studentProfile: studentReportData.studentProfile,
           summary: studentReportData.summary,
           subjectRows: studentReportData.subjectRows,
+          examSummary: studentReportData.examSummary,
+          olExamSummary: studentReportData.olExamSummary,
+          alExamSummary: studentReportData.alExamSummary,
           fileName,
           chartElementId: "individual-student-chart-container",
         });

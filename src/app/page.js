@@ -7,6 +7,8 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import CsvUploader from "@/components/CsvUploader";
 import LikertDistributionChart from "@/components/LikertDistributionChart";
+import GceGradeDistributionCards from "@/components/GceGradeDistributionCards";
+import ExamScaleReferenceCards from "@/components/ExamScaleReferenceCards";
 import SchoolComparisonChart from "@/components/SchoolComparisonChart";
 import StudentDataTable from "@/components/StudentDataTable";
 import IndividualStudentReport from "@/components/IndividualStudentReport";
@@ -187,6 +189,9 @@ export default function HomePage() {
                 ))}
               </div>
             </section>
+
+            {/* ── SRI LANKAN GCE O/L & A/L GRADING SCALE REFERENCES ── */}
+            <ExamScaleReferenceCards />
           </div>
         )}
 
@@ -355,6 +360,14 @@ export default function HomePage() {
                   filterContext={filterContext}
                 />
 
+                {/* Separate Sri Lankan GCE O/L and G.C.E. A/L Letter Grade Distributions */}
+                <GceGradeDistributionCards
+                  olMetrics={cohortStats.olMetrics}
+                  alMetrics={cohortStats.alMetrics}
+                  fileName={fileName}
+                  filterContext={filterContext}
+                />
+
                 {/* Education Zone & School Comparison Bar Chart + School Grade Cards */}
                 <SchoolComparisonChart
                   schoolBreakdown={cohortStats.schoolBreakdown}
@@ -389,6 +402,31 @@ export default function HomePage() {
                   selectedStudentKey={selectedStudentKey}
                   onSelectStudentKey={setSelectedStudentKey}
                 />
+
+                {/* Scale References (Likert + Sri Lankan GCE O/L & A/L) */}
+                <section aria-labelledby="dashboard-scale-reference-heading" className="space-y-4 pt-2">
+                  <div>
+                    <h2 id="dashboard-scale-reference-heading" className="text-xs text-slate-500 text-center uppercase tracking-widest mb-3 font-semibold">
+                      Universal 5-Point Likert Performance Scale Reference
+                    </h2>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                      {[
+                        { score: 5, range: "81–100%", label: "Excellent",    color: "border-emerald-500/40 text-emerald-400 bg-emerald-500/10" },
+                        { score: 4, range: "61–80%",  label: "Good",         color: "border-cyan-500/40 text-cyan-400 bg-cyan-500/10" },
+                        { score: 3, range: "41–60%",  label: "Satisfactory", color: "border-indigo-500/40 text-indigo-400 bg-indigo-500/10" },
+                        { score: 2, range: "21–40%",  label: "Poor",         color: "border-amber-500/40 text-amber-400 bg-amber-500/10" },
+                        { score: 1, range: "0–20%",   label: "Very Poor",    color: "border-rose-500/40 text-rose-400 bg-rose-500/10" },
+                      ].map((item) => (
+                        <div key={item.score} className={`p-3 rounded-xl border ${item.color} text-center space-y-0.5`}>
+                          <span className="text-[10px] font-mono uppercase tracking-wider block opacity-70">Score {item.score}</span>
+                          <div className="text-sm font-black">{item.label}</div>
+                          <div className="text-[11px] font-mono opacity-75">{item.range}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <ExamScaleReferenceCards />
+                </section>
               </>
             )}
 
