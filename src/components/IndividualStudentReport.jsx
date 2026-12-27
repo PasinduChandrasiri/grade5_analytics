@@ -29,35 +29,10 @@ import {
   BookOpen,
 } from "lucide-react";
 import {
-  getLikertDetail,
-  getSchoolGrade,
-  getClassInterpretation,
+  buildStudentGroups,
+  buildIndividualStudentReport,
 } from "@/lib/likertEngine";
 import { exportIndividualStudentPdf } from "@/lib/pdfExport";
-
-const STUDENT_KEY_SEP = "|||";
-
-function makeStudentKey(id, school) {
-  return `${id}${STUDENT_KEY_SEP}${school}`;
-}
-
-function getGradeBadgeClasses(gradeLetter) {
-  return (
-    {
-      "A+": "text-emerald-300 bg-emerald-500/15 border-emerald-500/40",
-      A: "text-emerald-400 bg-emerald-500/10 border-emerald-500/30",
-      B: "text-cyan-400 bg-cyan-500/10 border-cyan-500/30",
-      C: "text-indigo-400 bg-indigo-500/10 border-indigo-500/30",
-      D: "text-amber-400 bg-amber-500/10 border-amber-500/30",
-      E: "text-rose-400 bg-rose-500/10 border-rose-500/30",
-    }[gradeLetter] || "text-slate-300 bg-slate-700/30 border-slate-600/30"
-  );
-}
-
-function formatUniqueValues(values, fallback = "—") {
-  const unique = Array.from(new Set(values.map((v) => String(v || "").trim()).filter(Boolean)));
-  return unique.length > 0 ? unique.join(", ") : fallback;
-}
 
 const ComparisonTooltip = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
@@ -84,9 +59,16 @@ const ComparisonTooltip = ({ active, payload, label }) => {
   return null;
 };
 
-export default function IndividualStudentReport({ records, fileName }) {
+export default function IndividualStudentReport({
+  records,
+  fileName,
+  selectedStudentKey: controlledKey,
+  onSelectStudentKey,
+}) {
   const [selectedSchool, setSelectedSchool] = useState("all");
-  const [selectedStudentKey, setSelectedStudentKey] = useState("");
+  const [internalStudentKey, setInternalStudentKey] = useState("");
+  const selectedStudentKey = onSelectStudentKey ? controlledKey : internalStudentKey;
+  const setSelectedStudentKey = onSelectStudentKey || setInternalStudentKey;
   const [searchQuery, setSearchQuery] = useState("");
   const [multiSubjectOnly, setMultiSubjectOnly] = useState(false);
   const [sortBy, setSortBy] = useState("subjects"); // "subjects" | "name" | "average"
@@ -115,85 +97,8 @@ export default function IndividualStudentReport({ records, fileName }) {
     return Array.from(new Set(records.map((r) => r.school))).filter(Boolean).sort();
   }, [records]);
 
-  // Precompute cohort & school subject means for fast benchmark comparisons
-  const benchmarkMaps = useMemo(() => {
-    const cohortBySubject = new Map();
-    const schoolBySubject = new Map();
-
-    (records || []).forEach((r) => {
-      const subj = r.subject || "General";
-      const cEntry = cohortBySubject.get(subj) || { sum: 0, count: 0 };
-      cEntry.sum += Number(r.marks) || 0;
-      cEntry.count += 1;
-      cohortBySubject.set(subj, cEntry);
-
-      const sKey = `${r.school}${STUDENT_KEY_SEP}${subj}`;
-      const sEntry = schoolBySubject.get(sKey) || { sum: 0, count: 0 };
-      sEntry.sum += Number(r.marks) || 0;
-      sEntry.count += 1;
-      schoolBySubject.set(sKey, sEntry);
-    });
-
-    return { cohortBySubject, schoolBySubject };
-  }, [records]);
-
   // Group records strictly by (Student_ID, School_Name)
-  const groupedStudents = useMemo(() => {
-    if (!records || records.length === 0) return [];
-
-    const map = new Map();
-    records.forEach((r) => {
-      const key = makeStudentKey(r.id, r.school);
-      if (!map.has(key)) {
-        map.set(key, {
-          key,
-          id: r.id,
-          schoolName: r.school,
-          zoneName: r.zoneName || "Central Zone",
-          records: [],
-        });
-      }
-      map.get(key).records.push(r);
-    });
-
-    return Array.from(map.values()).map((group) => {
-      const totalSubjects = group.records.length;
-      const totalMarks = group.records.reduce((acc, r) => acc + (Number(r.marks) || 0), 0);
-      const averageMarks = totalSubjects > 0 ? totalMarks / totalSubjects : 0;
-      const totalLikert = group.records.reduce((acc, r) => acc + (Number(r.likertScore) || 0), 0);
-      const meanLikert = totalSubjects > 0 ? totalLikert / totalSubjects : 0;
-
-      const meaningfulCats = Array.from(
-        new Set(
-          group.records
-            .map((r) => r.classCategory)
-            .filter((c) => c && c !== "Unspecified")
-        )
-      );
-      const classCategoryDisplay = meaningfulCats.length > 0 ? meaningfulCats.join(" / ") : "Unspecified";
-      const hasCategory = meaningfulCats.length > 0;
-
-      const subjectNames = Array.from(new Set(group.records.map((r) => r.subject || "General")));
-      const subjectCountLabel = `${totalSubjects} Subject${totalSubjects !== 1 ? "s" : ""}`;
-      const metaLabel = hasCategory
-        ? `${classCategoryDisplay} • ${subjectCountLabel}`
-        : subjectCountLabel;
-
-      return {
-        ...group,
-        totalSubjects,
-        averageMarks,
-        meanLikert,
-        classCategoryDisplay,
-        hasCategory,
-        subjectNames,
-        optionLabel: `${group.id} — ${group.schoolName} (${metaLabel})`,
-        grade: formatUniqueValues(group.records.map((r) => r.grade)),
-        className: formatUniqueValues(group.records.map((r) => r.class || r.classVal)),
-        zoneName: formatUniqueValues(group.records.map((r) => r.zoneName || "Central Zone")),
-      };
-    });
-  }, [records]);
+  const groupedStudents = useMemo(() => buildStudentGroups(records), [records]);
 
   const multiSubjectCount = useMemo(
     () => groupedStudents.filter((s) => s.totalSubjects > 1).length,
@@ -248,88 +153,10 @@ export default function IndividualStudentReport({ records, fileName }) {
   }, [groupedStudents, selectedSchool]);
 
   // Detailed summary and subject breakdown rows for the selected student
-  const reportData = useMemo(() => {
-    if (!selectedStudent) return null;
-
-    const subjectRows = selectedStudent.records.map((r, idx) => {
-      const subject = r.subject || "General";
-      const marks = Number(r.marks) || 0;
-      const cohortEntry = benchmarkMaps.cohortBySubject.get(subject);
-      const schoolEntry = benchmarkMaps.schoolBySubject.get(
-        `${selectedStudent.schoolName}${STUDENT_KEY_SEP}${subject}`
-      );
-
-      const cohortMean = cohortEntry && cohortEntry.count > 0 ? cohortEntry.sum / cohortEntry.count : marks;
-      const schoolMean = schoolEntry && schoolEntry.count > 0 ? schoolEntry.sum / schoolEntry.count : marks;
-      const diffFromSchool = marks - schoolMean;
-      const diffFromCohort = marks - cohortMean;
-      const passed = marks >= 40;
-
-      return {
-        rowKey: `${r.id}-${subject}-${idx}`,
-        subject,
-        classCategory: r.classCategory || "Unspecified",
-        grade: r.grade || "Grade 10",
-        className: r.class || r.classVal || "Class A",
-        marks: Math.round(marks * 100) / 100,
-        likertScore: r.likertScore,
-        likertLabel: r.likertLabel,
-        color: r.color,
-        badgeBg: r.badgeBg,
-        passed,
-        schoolMean: Math.round(schoolMean * 10) / 10,
-        cohortMean: Math.round(cohortMean * 10) / 10,
-        diffFromSchool: Math.round(diffFromSchool * 10) / 10,
-        diffFromCohort: Math.round(diffFromCohort * 10) / 10,
-      };
-    });
-
-    subjectRows.sort((a, b) => a.subject.localeCompare(b.subject));
-
-    const totalSubjects = subjectRows.length;
-    const averageMarks =
-      totalSubjects > 0 ? subjectRows.reduce((acc, r) => acc + r.marks, 0) / totalSubjects : 0;
-    const meanLikert =
-      totalSubjects > 0 ? subjectRows.reduce((acc, r) => acc + r.likertScore, 0) / totalSubjects : 0;
-    const passedCount = subjectRows.filter((r) => r.passed).length;
-    const passRate = totalSubjects > 0 ? (passedCount / totalSubjects) * 100 : 0;
-    const grade = getSchoolGrade(meanLikert);
-    const overallTier = getClassInterpretation(meanLikert);
-    const avgLikertDetail = getLikertDetail(averageMarks);
-
-    const chartData = subjectRows.map((row) => ({
-      subject: row.subject,
-      studentMarks: row.marks,
-      schoolMean: row.schoolMean,
-      cohortMean: row.cohortMean,
-    }));
-
-    return {
-      studentProfile: {
-        id: selectedStudent.id,
-        schoolName: selectedStudent.schoolName,
-        zoneName: selectedStudent.zoneName,
-        classCategory: selectedStudent.classCategoryDisplay,
-        hasCategory: selectedStudent.hasCategory,
-        grade: selectedStudent.grade,
-        className: selectedStudent.className,
-      },
-      summary: {
-        totalSubjects,
-        averageMarks: Math.round(averageMarks * 10) / 10,
-        meanLikert: Math.round(meanLikert * 100) / 100,
-        passedCount,
-        passRate: Math.round(passRate * 10) / 10,
-        grade,
-        gradeBadge: getGradeBadgeClasses(grade),
-        overallTier,
-        tierBadgeBg: avgLikertDetail.badgeBg,
-        tierColor: avgLikertDetail.color,
-      },
-      subjectRows,
-      chartData,
-    };
-  }, [selectedStudent, benchmarkMaps]);
+  const reportData = useMemo(
+    () => buildIndividualStudentReport(selectedStudent, records),
+    [selectedStudent, records]
+  );
 
   const handleSelectStudent = (student) => {
     setSelectedStudentKey(student.key);

@@ -433,3 +433,188 @@ export function generateSchoolComparisonCsv(records, filterContext = {}) {
 
   return csv;
 }
+
+const STUDENT_KEY_SEPARATOR = "|||";
+
+function formatUniqueFieldValues(values, fallback = "—") {
+  const unique = Array.from(new Set(values.map((v) => String(v || "").trim()).filter(Boolean)));
+  return unique.length > 0 ? unique.join(", ") : fallback;
+}
+
+function getGradeBadgeClasses(gradeLetter) {
+  return (
+    {
+      "A+": "text-emerald-300 bg-emerald-500/15 border-emerald-500/40",
+      A: "text-emerald-400 bg-emerald-500/10 border-emerald-500/30",
+      B: "text-cyan-400 bg-cyan-500/10 border-cyan-500/30",
+      C: "text-indigo-400 bg-indigo-500/10 border-indigo-500/30",
+      D: "text-amber-400 bg-amber-500/10 border-amber-500/30",
+      E: "text-rose-400 bg-rose-500/10 border-rose-500/30",
+    }[gradeLetter] || "text-slate-300 bg-slate-700/30 border-slate-600/30"
+  );
+}
+
+/**
+ * Group evaluation records strictly by (Student_ID, School_Name) so students
+ * with identical names at different schools stay distinct.
+ */
+export function buildStudentGroups(records) {
+  if (!records || records.length === 0) return [];
+
+  const map = new Map();
+  records.forEach((r) => {
+    const key = `${r.id}${STUDENT_KEY_SEPARATOR}${r.school}`;
+    if (!map.has(key)) {
+      map.set(key, {
+        key,
+        id: r.id,
+        schoolName: r.school,
+        zoneName: r.zoneName || "Central Zone",
+        records: [],
+      });
+    }
+    map.get(key).records.push(r);
+  });
+
+  return Array.from(map.values()).map((group) => {
+    const totalSubjects = group.records.length;
+    const totalMarks = group.records.reduce((acc, r) => acc + (Number(r.marks) || 0), 0);
+    const averageMarks = totalSubjects > 0 ? totalMarks / totalSubjects : 0;
+    const totalLikert = group.records.reduce((acc, r) => acc + (Number(r.likertScore) || 0), 0);
+    const meanLikert = totalSubjects > 0 ? totalLikert / totalSubjects : 0;
+
+    const meaningfulCats = Array.from(
+      new Set(
+        group.records
+          .map((r) => r.classCategory)
+          .filter((c) => c && c !== "Unspecified")
+      )
+    );
+    const classCategoryDisplay = meaningfulCats.length > 0 ? meaningfulCats.join(" / ") : "Unspecified";
+    const hasCategory = meaningfulCats.length > 0;
+
+    const subjectNames = Array.from(new Set(group.records.map((r) => r.subject || "General")));
+    const subjectCountLabel = `${totalSubjects} Subject${totalSubjects !== 1 ? "s" : ""}`;
+    const metaLabel = hasCategory
+      ? `${classCategoryDisplay} • ${subjectCountLabel}`
+      : subjectCountLabel;
+
+    return {
+      ...group,
+      totalSubjects,
+      averageMarks,
+      meanLikert,
+      classCategoryDisplay,
+      hasCategory,
+      subjectNames,
+      optionLabel: `${group.id} — ${group.schoolName} (${metaLabel})`,
+      grade: formatUniqueFieldValues(group.records.map((r) => r.grade)),
+      className: formatUniqueFieldValues(group.records.map((r) => r.class || r.classVal)),
+      zoneName: formatUniqueFieldValues(group.records.map((r) => r.zoneName || "Central Zone")),
+    };
+  });
+}
+
+/**
+ * Build consolidated report data and school/cohort benchmark comparisons
+ * for a single grouped student entry.
+ */
+export function buildIndividualStudentReport(selectedStudent, records) {
+  if (!selectedStudent || !records || records.length === 0) return null;
+
+  const cohortBySubject = new Map();
+  const schoolBySubject = new Map();
+
+  records.forEach((r) => {
+    const subj = r.subject || "General";
+    const cEntry = cohortBySubject.get(subj) || { sum: 0, count: 0 };
+    cEntry.sum += Number(r.marks) || 0;
+    cEntry.count += 1;
+    cohortBySubject.set(subj, cEntry);
+
+    const sKey = `${r.school}${STUDENT_KEY_SEPARATOR}${subj}`;
+    const sEntry = schoolBySubject.get(sKey) || { sum: 0, count: 0 };
+    sEntry.sum += Number(r.marks) || 0;
+    sEntry.count += 1;
+    schoolBySubject.set(sKey, sEntry);
+  });
+
+  const subjectRows = selectedStudent.records.map((r, idx) => {
+    const subject = r.subject || "General";
+    const marks = Number(r.marks) || 0;
+    const cohortEntry = cohortBySubject.get(subject);
+    const schoolEntry = schoolBySubject.get(
+      `${selectedStudent.schoolName}${STUDENT_KEY_SEPARATOR}${subject}`
+    );
+
+    const cohortMean = cohortEntry && cohortEntry.count > 0 ? cohortEntry.sum / cohortEntry.count : marks;
+    const schoolMean = schoolEntry && schoolEntry.count > 0 ? schoolEntry.sum / schoolEntry.count : marks;
+    const diffFromSchool = marks - schoolMean;
+    const diffFromCohort = marks - cohortMean;
+    const passed = marks >= 40;
+
+    return {
+      rowKey: `${r.id}-${subject}-${idx}`,
+      subject,
+      classCategory: r.classCategory || "Unspecified",
+      grade: r.grade || "Grade 10",
+      className: r.class || r.classVal || "Class A",
+      marks: Math.round(marks * 100) / 100,
+      likertScore: r.likertScore,
+      likertLabel: r.likertLabel,
+      color: r.color,
+      badgeBg: r.badgeBg,
+      passed,
+      schoolMean: Math.round(schoolMean * 10) / 10,
+      cohortMean: Math.round(cohortMean * 10) / 10,
+      diffFromSchool: Math.round(diffFromSchool * 10) / 10,
+      diffFromCohort: Math.round(diffFromCohort * 10) / 10,
+    };
+  });
+
+  subjectRows.sort((a, b) => a.subject.localeCompare(b.subject));
+
+  const totalSubjects = subjectRows.length;
+  const averageMarks =
+    totalSubjects > 0 ? subjectRows.reduce((acc, r) => acc + r.marks, 0) / totalSubjects : 0;
+  const meanLikert =
+    totalSubjects > 0 ? subjectRows.reduce((acc, r) => acc + r.likertScore, 0) / totalSubjects : 0;
+  const passedCount = subjectRows.filter((r) => r.passed).length;
+  const passRate = totalSubjects > 0 ? (passedCount / totalSubjects) * 100 : 0;
+  const grade = getSchoolGrade(meanLikert);
+  const overallTier = getClassInterpretation(meanLikert);
+  const avgLikertDetail = getLikertDetail(averageMarks);
+
+  const chartData = subjectRows.map((row) => ({
+    subject: row.subject,
+    studentMarks: row.marks,
+    schoolMean: row.schoolMean,
+    cohortMean: row.cohortMean,
+  }));
+
+  return {
+    studentProfile: {
+      id: selectedStudent.id,
+      schoolName: selectedStudent.schoolName,
+      zoneName: selectedStudent.zoneName,
+      classCategory: selectedStudent.classCategoryDisplay,
+      hasCategory: selectedStudent.hasCategory,
+      grade: selectedStudent.grade,
+      className: selectedStudent.className,
+    },
+    summary: {
+      totalSubjects,
+      averageMarks: Math.round(averageMarks * 10) / 10,
+      meanLikert: Math.round(meanLikert * 100) / 100,
+      passedCount,
+      passRate: Math.round(passRate * 10) / 10,
+      grade,
+      gradeBadge: getGradeBadgeClasses(grade),
+      overallTier,
+      tierBadgeBg: avgLikertDetail.badgeBg,
+      tierColor: avgLikertDetail.color,
+    },
+    subjectRows,
+    chartData,
+  };
+}

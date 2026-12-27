@@ -24,6 +24,7 @@ export default function HomePage() {
   const [selectedSubject, setSelectedSubject] = useState("all");
   const [selectedGrade, setSelectedGrade] = useState("all");
   const [selectedClass, setSelectedClass] = useState("all");
+  const [selectedStudentKey, setSelectedStudentKey] = useState("");
 
   const triggerCelebration = () => {
     confetti({
@@ -41,6 +42,7 @@ export default function HomePage() {
     setSelectedSubject("all");
     setSelectedGrade("all");
     setSelectedClass("all");
+    setSelectedStudentKey("");
     triggerCelebration();
     // Scroll to dashboard after short delay
     setTimeout(() => {
@@ -67,6 +69,7 @@ export default function HomePage() {
     setSelectedSubject("all");
     setSelectedGrade("all");
     setSelectedClass("all");
+    setSelectedStudentKey("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -365,6 +368,8 @@ export default function HomePage() {
                 <IndividualStudentReport
                   records={activeCohortRecords}
                   fileName={fileName}
+                  selectedStudentKey={selectedStudentKey}
+                  onSelectStudentKey={setSelectedStudentKey}
                 />
 
                 {/* Student Data Table */}
@@ -381,6 +386,8 @@ export default function HomePage() {
                   stats={cohortStats}
                   fileName={fileName}
                   filterContext={filterContext}
+                  selectedStudentKey={selectedStudentKey}
+                  onSelectStudentKey={setSelectedStudentKey}
                 />
               </>
             )}

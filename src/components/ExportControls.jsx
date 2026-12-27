@@ -1,17 +1,48 @@
 "use client";
 
-import React, { useState } from "react";
-import { Download, FileBarChart, FileText, BarChart3, MapPin, Users, Loader2 } from "lucide-react";
-import { generateSchoolComparisonCsv, aggregateEvaluationData } from "@/lib/likertEngine";
+import React, { useState, useMemo } from "react";
+import { Download, FileBarChart, FileText, BarChart3, MapPin, Users, GraduationCap, Loader2, AlertCircle } from "lucide-react";
+import {
+  generateSchoolComparisonCsv,
+  aggregateEvaluationData,
+  buildStudentGroups,
+  buildIndividualStudentReport,
+} from "@/lib/likertEngine";
 import { downloadCsvFile } from "@/lib/sampleData";
 import {
   exportLikertDistributionPdf,
   exportSchoolComparisonPdf,
   exportStudentRegisterPdf,
+  exportIndividualStudentPdf,
 } from "@/lib/pdfExport";
 
-export default function ExportControls({ records, stats, fileName, filterContext = {} }) {
+export default function ExportControls({
+  records,
+  stats,
+  fileName,
+  filterContext = {},
+  selectedStudentKey = "",
+  onSelectStudentKey,
+}) {
   const [exportingType, setExportingType] = useState(null);
+  const [exportNotice, setExportNotice] = useState(null);
+
+  const groupedStudents = useMemo(() => {
+    const groups = buildStudentGroups(records || []);
+    return groups.sort(
+      (a, b) => b.totalSubjects - a.totalSubjects || a.id.localeCompare(b.id)
+    );
+  }, [records]);
+
+  const selectedStudent = useMemo(() => {
+    if (!selectedStudentKey) return null;
+    return groupedStudents.find((s) => s.key === selectedStudentKey) || null;
+  }, [groupedStudents, selectedStudentKey]);
+
+  const studentReportData = useMemo(
+    () => buildIndividualStudentReport(selectedStudent, records || []),
+    [selectedStudent, records]
+  );
 
   if (!records || records.length === 0) return null;
 
@@ -79,15 +110,71 @@ export default function ExportControls({ records, stats, fileName, filterContext
     }
   };
 
-  // 4. Download All 3 PDFs sequentially
+  // 4. Individual Student Performance Report PDF
+  const handleDownloadStudentPdf = async () => {
+    if (!studentReportData) {
+      setExportNotice("Select a student in Part 4 to download the Individual Student Report PDF.");
+      document.getElementById("individual-student-report-section")?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    try {
+      setExportNotice(null);
+      setExportingType("student-pdf");
+      await exportIndividualStudentPdf({
+        studentProfile: studentReportData.studentProfile,
+        summary: studentReportData.summary,
+        subjectRows: studentReportData.subjectRows,
+        fileName,
+        chartElementId: "individual-student-chart-container",
+      });
+    } catch (err) {
+      console.error("Failed to export Individual Student PDF:", err);
+    } finally {
+      setExportingType(null);
+    }
+  };
+
+  // 5. Download All 4 PDFs sequentially
   const handleDownloadAllPdfs = async () => {
     try {
+      setExportNotice(null);
       setExportingType("all-pdfs");
-      await handleDownloadLikertPdf();
+      await exportLikertDistributionPdf({
+        distribution: currentStats?.distribution,
+        stats: currentStats,
+        fileName,
+        chartElementId: "likert-distribution-chart-container",
+        filterContext,
+      });
       await new Promise((resolve) => setTimeout(resolve, 600));
-      await handleDownloadSchoolPdf();
+      await exportSchoolComparisonPdf({
+        schoolBreakdown: currentStats?.schoolBreakdown,
+        zoneBreakdown: currentStats?.zoneBreakdown,
+        stats: currentStats,
+        fileName,
+        chartElementId: "school-comparison-chart-container",
+        filterContext,
+      });
       await new Promise((resolve) => setTimeout(resolve, 600));
-      await handleDownloadRegisterPdf();
+      await exportStudentRegisterPdf({
+        records,
+        fileName,
+        stats: currentStats,
+        filterSummary,
+        filterContext,
+      });
+      if (studentReportData) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        await exportIndividualStudentPdf({
+          studentProfile: studentReportData.studentProfile,
+          summary: studentReportData.summary,
+          subjectRows: studentReportData.subjectRows,
+          fileName,
+          chartElementId: "individual-student-chart-container",
+        });
+      } else {
+        setExportNotice("Downloaded 3 cohort PDFs. Select a student in Part 4 below to also export the Individual Student Report PDF.");
+      }
     } catch (err) {
       console.error("Failed to batch export all PDFs:", err);
     } finally {
@@ -220,7 +307,7 @@ export default function ExportControls({ records, stats, fileName, filterContext
             Report Export Center
           </h3>
           <p className="text-xs text-slate-400 mt-0.5">
-            Download individual evaluation sections separately as professional, publication-ready PDF reports.
+            Download all 4 evaluation sections separately as professional, publication-ready PDF reports.
           </p>
         </div>
 
@@ -233,19 +320,26 @@ export default function ExportControls({ records, stats, fileName, filterContext
           {exportingType === "all-pdfs" ? (
             <>
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              <span>Generating All 3 PDFs...</span>
+              <span>{studentReportData ? "Generating All 4 PDFs..." : "Generating PDFs..."}</span>
             </>
           ) : (
             <>
               <Download className="w-3.5 h-3.5" />
-              <span>Download All 3 Reports (PDF)</span>
+              <span>Download All 4 Reports (PDF)</span>
             </>
           )}
         </button>
       </div>
 
-      {/* 3 Separate PDF Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+      {exportNotice && (
+        <div role="status" className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>{exportNotice}</span>
+        </div>
+      )}
+
+      {/* 4 Separate PDF Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         
         {/* Part 1: Likert Score Frequency Distribution */}
         <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-4 flex flex-col justify-between hover:border-slate-700 transition-all space-y-3">
@@ -359,6 +453,69 @@ export default function ExportControls({ records, stats, fileName, filterContext
               <>
                 <Download className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Download Register PDF</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* Part 4: Individual Student Performance Report */}
+        <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-4 flex flex-col justify-between hover:border-slate-700 transition-all space-y-3">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="p-2 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                <GraduationCap className="w-4 h-4" />
+              </span>
+              <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 font-bold">
+                Part 4
+              </span>
+            </div>
+            <h4 className="text-sm font-bold text-slate-100">
+              Individual Student Report
+            </h4>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Multi-subject profile, Likert tiers, pass rate, and school &amp; cohort benchmark comparison.
+            </p>
+            {onSelectStudentKey && (
+              <select
+                id="export-center-student-select"
+                value={selectedStudent ? selectedStudent.key : ""}
+                onChange={(e) => {
+                  onSelectStudentKey(e.target.value);
+                  setExportNotice(null);
+                }}
+                aria-label="Select student for Part 4 PDF export"
+                className="w-full py-1.5 px-2 text-[11px] font-medium rounded-lg bg-slate-900 border border-slate-700 text-amber-200 focus:outline-none focus:border-amber-500 transition-colors"
+              >
+                <option value="">Select student...</option>
+                {groupedStudents.map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {s.optionLabel}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <button
+            id="download-student-pdf-card-btn"
+            onClick={handleDownloadStudentPdf}
+            disabled={exportingType !== null || !studentReportData}
+            title={
+              studentReportData
+                ? `Download PDF report for ${studentReportData.studentProfile.id}`
+                : "Select a student first to download their PDF report"
+            }
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-bold rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-amber-500/50 text-amber-300 hover:text-amber-200 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {exportingType === "student-pdf" ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                <span>Generating PDF...</span>
+              </>
+            ) : (
+              <>
+                <Download className="w-3.5 h-3.5 text-amber-400" />
+                <span>Download Student PDF</span>
               </>
             )}
           </button>
