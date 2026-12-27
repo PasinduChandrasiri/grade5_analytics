@@ -51,6 +51,7 @@ export default function SchoolComparisonChart({ schoolBreakdown, zoneBreakdown, 
 
   const subjectLabel = filterContext.subject && filterContext.subject !== "all" ? filterContext.subject : "All Subjects";
   const gradeLabel = filterContext.grade && filterContext.grade !== "all" ? filterContext.grade : "All Grades";
+  const classCategoryLabel = filterContext.classCategory && filterContext.classCategory !== "all" ? filterContext.classCategory : null;
 
   return (
     <section aria-labelledby="school-comparison-heading" className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 sm:p-6 shadow-xl space-y-5">
@@ -69,9 +70,14 @@ export default function SchoolComparisonChart({ schoolBreakdown, zoneBreakdown, 
             <span className="px-2 py-0.5 rounded-full bg-indigo-950/80 border border-indigo-800/60 text-indigo-300 text-[11px] font-semibold">
               {gradeLabel}
             </span>
+            {classCategoryLabel && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-950/80 border border-amber-800/60 text-amber-300 text-[11px] font-semibold">
+                {classCategoryLabel}
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
-            Benchmarking school performance in <strong className="text-slate-300">{subjectLabel}</strong> ({gradeLabel}) against Education Zone averages.
+            Benchmarking school performance in <strong className="text-slate-300">{subjectLabel}</strong> ({gradeLabel}{classCategoryLabel ? ` • ${classCategoryLabel}` : ""}) against Education Zone averages.
           </p>
         </div>
 

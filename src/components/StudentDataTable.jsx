@@ -11,6 +11,7 @@ export default function StudentDataTable({ records, stats, fileName, filterConte
   const [selectedSubject, setSelectedSubject] = useState("all");
   const [selectedGrade, setSelectedGrade] = useState("all");
   const [selectedClass, setSelectedClass] = useState("all");
+  const [selectedCategory, setSelectedCategory] = useState("all");
   const [sortField, setSortField] = useState("marks");
   const [sortOrder, setSortOrder] = useState("desc");
   const [currentPage, setCurrentPage] = useState(1);
@@ -37,6 +38,16 @@ export default function StudentDataTable({ records, stats, fileName, filterConte
     return Array.from(new Set(records.map((r) => r.class || r.classVal))).filter(Boolean);
   }, [records]);
 
+  const uniqueCategories = useMemo(() => {
+    if (!records) return [];
+    return Array.from(new Set(records.map((r) => r.classCategory || "Unspecified"))).filter(Boolean);
+  }, [records]);
+
+  const hasClassCategory = useMemo(() => {
+    if (!records) return false;
+    return records.some((r) => r.classCategory && r.classCategory !== "Unspecified");
+  }, [records]);
+
   const filteredRecords = useMemo(() => {
     if (!records) return [];
     return records
@@ -47,6 +58,7 @@ export default function StudentDataTable({ records, stats, fileName, filterConte
           r.id.toLowerCase().includes(q) ||
           r.school.toLowerCase().includes(q) ||
           (r.subject && r.subject.toLowerCase().includes(q)) ||
+          (r.classCategory && r.classCategory.toLowerCase().includes(q)) ||
           (r.grade && r.grade.toLowerCase().includes(q)) ||
           ((r.class || r.classVal) && (r.class || r.classVal).toLowerCase().includes(q));
 
@@ -55,8 +67,9 @@ export default function StudentDataTable({ records, stats, fileName, filterConte
         const matchSubject = selectedSubject === "all" || r.subject === selectedSubject;
         const matchGrade = selectedGrade === "all" || r.grade === selectedGrade;
         const matchClass = selectedClass === "all" || (r.class || r.classVal) === selectedClass;
+        const matchCategory = selectedCategory === "all" || (r.classCategory || "Unspecified") === selectedCategory;
 
-        return matchSearch && matchLikert && matchSchool && matchSubject && matchGrade && matchClass;
+        return matchSearch && matchLikert && matchSchool && matchSubject && matchGrade && matchClass && matchCategory;
       })
       .sort((a, b) => {
         let valA = a[sortField];
@@ -75,6 +88,7 @@ export default function StudentDataTable({ records, stats, fileName, filterConte
     selectedSubject,
     selectedGrade,
     selectedClass,
+    selectedCategory,
     sortField,
     sortOrder,
   ]);
@@ -99,6 +113,8 @@ export default function StudentDataTable({ records, stats, fileName, filterConte
     try {
       setIsExporting(true);
       const activeFilters = [];
+      if (selectedCategory !== "all") activeFilters.push(`Category: ${selectedCategory}`);
+      else if (filterContext.classCategory && filterContext.classCategory !== "all") activeFilters.push(`Category: ${filterContext.classCategory}`);
       if (selectedSubject !== "all") activeFilters.push(`Subject: ${selectedSubject}`);
       if (selectedGrade !== "all") activeFilters.push(`Grade: ${selectedGrade}`);
       if (selectedClass !== "all") activeFilters.push(`Class: ${selectedClass}`);
@@ -114,6 +130,7 @@ export default function StudentDataTable({ records, stats, fileName, filterConte
         filterSummary,
         filterContext: {
           ...filterContext,
+          classCategory: selectedCategory !== "all" ? selectedCategory : filterContext.classCategory,
           subject: selectedSubject !== "all" ? selectedSubject : filterContext.subject,
           grade: selectedGrade !== "all" ? selectedGrade : filterContext.grade,
           classVal: selectedClass !== "all" ? selectedClass : filterContext.classVal,
@@ -156,6 +173,21 @@ export default function StudentDataTable({ records, stats, fileName, filterConte
               className="pl-8 pr-3 py-1.5 text-xs rounded-lg bg-slate-950 border border-slate-800 text-slate-200 focus:outline-none focus:border-cyan-500 w-full sm:w-48"
             />
           </div>
+
+          {/* Class Category filter (if multiple and present) */}
+          {hasClassCategory && uniqueCategories.length > 1 && (
+            <select
+              value={selectedCategory}
+              aria-label="Filter students by class category"
+              onChange={(e) => { setSelectedCategory(e.target.value); setCurrentPage(1); }}
+              className="py-1.5 px-2.5 text-xs rounded-lg bg-slate-950 border border-slate-800 text-amber-300 focus:outline-none focus:border-amber-500 w-full sm:w-auto"
+            >
+              <option value="all">All Categories</option>
+              {uniqueCategories.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+          )}
 
           {/* Subject filter (if multiple) */}
           {uniqueSubjects.length > 1 && (
@@ -280,6 +312,14 @@ export default function StudentDataTable({ records, stats, fileName, filterConte
               >
                 <div className="flex items-center gap-1">Subject <ArrowUpDown className="w-3 h-3 text-slate-600" /></div>
               </th>
+              {hasClassCategory && (
+                <th
+                  onClick={() => handleSort("classCategory")}
+                  className="py-2.5 px-3 sm:px-4 cursor-pointer hover:text-slate-100 transition-colors select-none"
+                >
+                  <div className="flex items-center gap-1">Category <ArrowUpDown className="w-3 h-3 text-slate-600" /></div>
+                </th>
+              )}
               <th
                 onClick={() => handleSort("grade")}
                 className="py-2.5 px-3 sm:px-4 cursor-pointer hover:text-slate-100 transition-colors select-none"
@@ -325,6 +365,13 @@ export default function StudentDataTable({ records, stats, fileName, filterConte
                       {item.subject || "General"}
                     </span>
                   </td>
+                  {hasClassCategory && (
+                    <td className="py-2.5 px-3 sm:px-4">
+                      <span className="inline-block px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20 font-medium text-[10px] whitespace-nowrap">
+                        {item.classCategory || "Unspecified"}
+                      </span>
+                    </td>
+                  )}
                   <td className="py-2.5 px-3 sm:px-4 text-slate-300 font-medium">
                     {item.grade || "Grade 10"}
                   </td>
@@ -356,7 +403,7 @@ export default function StudentDataTable({ records, stats, fileName, filterConte
               ))
             ) : (
               <tr>
-                <td colSpan={9} className="py-10 text-center text-slate-500 text-xs">
+                <td colSpan={hasClassCategory ? 10 : 9} className="py-10 text-center text-slate-500 text-xs">
                   No student records match the selected filters.
                 </td>
               </tr>

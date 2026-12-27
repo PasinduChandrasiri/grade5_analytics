@@ -9,6 +9,7 @@ import CsvUploader from "@/components/CsvUploader";
 import LikertDistributionChart from "@/components/LikertDistributionChart";
 import SchoolComparisonChart from "@/components/SchoolComparisonChart";
 import StudentDataTable from "@/components/StudentDataTable";
+import IndividualStudentReport from "@/components/IndividualStudentReport";
 import ExportControls from "@/components/ExportControls";
 import { parseAndCleanCsvData, aggregateEvaluationData } from "@/lib/likertEngine";
 import { SAMPLE_CSV_DATA } from "@/lib/sampleData";
@@ -19,6 +20,7 @@ export default function HomePage() {
   const [fileName, setFileName] = useState(null);
 
   // Cohort Filters
+  const [selectedClassCategory, setSelectedClassCategory] = useState("all");
   const [selectedSubject, setSelectedSubject] = useState("all");
   const [selectedGrade, setSelectedGrade] = useState("all");
   const [selectedClass, setSelectedClass] = useState("all");
@@ -35,6 +37,7 @@ export default function HomePage() {
   const handleDataLoaded = (newRecords, sourceName = "Uploaded File") => {
     setRecords(newRecords);
     setFileName(sourceName);
+    setSelectedClassCategory("all");
     setSelectedSubject("all");
     setSelectedGrade("all");
     setSelectedClass("all");
@@ -60,6 +63,7 @@ export default function HomePage() {
   const handleReset = () => {
     setRecords(null);
     setFileName(null);
+    setSelectedClassCategory("all");
     setSelectedSubject("all");
     setSelectedGrade("all");
     setSelectedClass("all");
@@ -67,10 +71,36 @@ export default function HomePage() {
   };
 
   const handleResetFilters = () => {
+    setSelectedClassCategory("all");
     setSelectedSubject("all");
     setSelectedGrade("all");
     setSelectedClass("all");
   };
+
+  // Class category options & counts (backward compatible with older CSVs)
+  const classCategoryMeta = useMemo(() => {
+    if (!records || records.length === 0) {
+      return { hasCategories: false, counts: {}, options: [] };
+    }
+    const counts = {};
+    let hasCategories = false;
+    records.forEach((r) => {
+      const cat = r.classCategory || "Unspecified";
+      if (cat !== "Unspecified") hasCategories = true;
+      counts[cat] = (counts[cat] || 0) + 1;
+    });
+
+    const ordered = ["O/L Classes", "A/L Classes"];
+    const extra = Object.keys(counts)
+      .filter((k) => !ordered.includes(k) && k !== "Unspecified")
+      .sort();
+    const options = [...ordered, ...extra];
+    if (counts.Unspecified) {
+      options.push("Unspecified");
+    }
+
+    return { hasCategories, counts, options };
+  }, [records]);
 
   // Unique lists for dropdowns
   const uniqueSubjects = useMemo(() => {
@@ -92,12 +122,14 @@ export default function HomePage() {
   const activeCohortRecords = useMemo(() => {
     if (!records) return [];
     return records.filter((r) => {
+      const matchCategory =
+        selectedClassCategory === "all" || (r.classCategory || "Unspecified") === selectedClassCategory;
       const matchSubject = selectedSubject === "all" || r.subject === selectedSubject;
       const matchGrade = selectedGrade === "all" || r.grade === selectedGrade;
       const matchClass = selectedClass === "all" || (r.class || r.classVal) === selectedClass;
-      return matchSubject && matchGrade && matchClass;
+      return matchCategory && matchSubject && matchGrade && matchClass;
     });
-  }, [records, selectedSubject, selectedGrade, selectedClass]);
+  }, [records, selectedClassCategory, selectedSubject, selectedGrade, selectedClass]);
 
   // Aggregated stats for the filtered cohort
   const cohortStats = useMemo(() => {
@@ -105,12 +137,17 @@ export default function HomePage() {
   }, [activeCohortRecords]);
 
   const filterContext = useMemo(() => ({
+    classCategory: selectedClassCategory,
     subject: selectedSubject,
     grade: selectedGrade,
     classVal: selectedClass,
-  }), [selectedSubject, selectedGrade, selectedClass]);
+  }), [selectedClassCategory, selectedSubject, selectedGrade, selectedClass]);
 
-  const isAnyFilterActive = selectedSubject !== "all" || selectedGrade !== "all" || selectedClass !== "all";
+  const isAnyFilterActive =
+    selectedClassCategory !== "all" ||
+    selectedSubject !== "all" ||
+    selectedGrade !== "all" ||
+    selectedClass !== "all";
 
   return (
     <div className="min-h-screen bg-[#090D16] text-slate-100 flex flex-col font-sans selection:bg-cyan-500 selection:text-slate-950">
@@ -205,7 +242,32 @@ export default function HomePage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className={`grid grid-cols-1 ${classCategoryMeta.hasCategories ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"} gap-3`}>
+                {/* Class Category Selector (hidden when older CSV has no category data) */}
+                {classCategoryMeta.hasCategories && (
+                  <div>
+                    <label htmlFor="cohort-category-select" className="block text-[11px] font-medium text-slate-400 mb-1">
+                      Class Category
+                    </label>
+                    <select
+                      id="cohort-category-select"
+                      value={selectedClassCategory}
+                      aria-label="Filter cohort by class category"
+                      onChange={(e) => setSelectedClassCategory(e.target.value)}
+                      className="w-full py-2 px-3 text-xs font-semibold rounded-lg bg-slate-950 border border-slate-800 text-amber-300 focus:outline-none focus:border-amber-500 transition-colors"
+                    >
+                      <option value="all">
+                        All Categories ({records.length})
+                      </option>
+                      {classCategoryMeta.options.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat} ({classCategoryMeta.counts[cat] || 0})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 {/* Subject Selector */}
                 <div>
                   <label htmlFor="cohort-subject-select" className="block text-[11px] font-medium text-slate-400 mb-1">
@@ -271,7 +333,7 @@ export default function HomePage() {
                 <AlertTriangle className="w-8 h-8 text-amber-400 mx-auto" />
                 <h4 className="text-sm font-bold text-slate-200">No Student Records Found</h4>
                 <p className="text-xs text-slate-400 max-w-md mx-auto">
-                  No records match the current combination of Subject, Grade, and Class. Try selecting different filter criteria or reset filters.
+                  No records match the current combination of Class Category, Subject, Grade, and Class. Try selecting different filter criteria or reset filters.
                 </p>
                 <button
                   onClick={handleResetFilters}
@@ -297,6 +359,12 @@ export default function HomePage() {
                   stats={cohortStats}
                   fileName={fileName}
                   filterContext={filterContext}
+                />
+
+                {/* Individual Student Multi-Subject Report */}
+                <IndividualStudentReport
+                  records={activeCohortRecords}
+                  fileName={fileName}
                 />
 
                 {/* Student Data Table */}

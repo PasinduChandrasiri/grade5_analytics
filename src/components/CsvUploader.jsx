@@ -40,7 +40,7 @@ export default function CsvUploader({ onDataLoaded, onLoadSample }) {
           setErrorMsg(
             errors.length > 0
               ? errors[0]
-              : "Could not parse student scores. Ensure headers include 'Student_ID', 'Marks_Percentage', 'School_Name', 'Zone_Name', 'Grade', 'Class', and 'Subject'."
+              : "Could not parse student scores. Ensure headers include 'Student_ID', 'Marks_Percentage', 'School_Name', 'Zone_Name', 'Grade', 'Class', 'Subject', and optional 'Class_Category'."
           );
           return;
         }
@@ -147,7 +147,8 @@ export default function CsvUploader({ onDataLoaded, onLoadSample }) {
                 <code className="text-cyan-400 bg-slate-900 px-1.5 py-0.5 rounded border border-slate-800">Zone_Name</code>,
                 <code className="text-indigo-400 bg-slate-900 px-1.5 py-0.5 rounded border border-slate-800">Grade</code>,
                 <code className="text-indigo-400 bg-slate-900 px-1.5 py-0.5 rounded border border-slate-800">Class</code>,
-                <code className="text-emerald-400 bg-slate-900 px-1.5 py-0.5 rounded border border-slate-800">Subject</code>
+                <code className="text-emerald-400 bg-slate-900 px-1.5 py-0.5 rounded border border-slate-800">Subject</code>,
+                <code className="text-amber-400 bg-slate-900 px-1.5 py-0.5 rounded border border-slate-800">Class_Category</code>
               </p>
             </div>
 

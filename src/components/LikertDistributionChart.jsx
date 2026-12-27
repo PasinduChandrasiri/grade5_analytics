@@ -19,13 +19,14 @@ const CustomTooltip = ({ active, payload, filterContext }) => {
     const data = payload[0].payload;
     const subj = filterContext?.subject && filterContext.subject !== "all" ? filterContext.subject : "All Subjects";
     const gr = filterContext?.grade && filterContext.grade !== "all" ? filterContext.grade : "All Grades";
+    const cat = filterContext?.classCategory && filterContext.classCategory !== "all" ? ` • ${filterContext.classCategory}` : "";
     return (
       <div className="rounded-lg bg-slate-900 border border-slate-700 p-3 shadow-xl text-xs space-y-1 z-50">
         <div className="flex items-center gap-2 font-bold text-slate-100">
           <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: data.color }} />
           <span>Score {data.score}: {data.label}</span>
         </div>
-        <p className="text-slate-400">Scope: <strong className="text-cyan-300">{subj} ({gr})</strong></p>
+        <p className="text-slate-400">Scope: <strong className="text-cyan-300">{subj} ({gr}{cat})</strong></p>
         <p className="text-slate-400">Range: <strong className="text-slate-200">{data.rangeLabel}</strong></p>
         <p className="text-slate-400">Frequency: <strong className="text-cyan-400">{data.count} student{data.count !== 1 ? "s" : ""}</strong></p>
         <p className="text-slate-400">Proportion: <strong className="text-emerald-400">{data.percentage}%</strong></p>
@@ -76,6 +77,7 @@ export default function LikertDistributionChart({ distribution, stats, fileName,
   const subjectLabel = filterContext.subject && filterContext.subject !== "all" ? filterContext.subject : "All Subjects";
   const gradeLabel = filterContext.grade && filterContext.grade !== "all" ? filterContext.grade : "All Grades";
   const classLabel = filterContext.classVal && filterContext.classVal !== "all" ? filterContext.classVal : null;
+  const classCategoryLabel = filterContext.classCategory && filterContext.classCategory !== "all" ? filterContext.classCategory : null;
 
   return (
     <section aria-labelledby="likert-distribution-heading" className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 sm:p-6 shadow-xl space-y-5">
@@ -94,6 +96,11 @@ export default function LikertDistributionChart({ distribution, stats, fileName,
             <span className="px-2 py-0.5 rounded-full bg-indigo-950/80 border border-indigo-800/60 text-indigo-300 text-[11px] font-semibold">
               {gradeLabel}
             </span>
+            {classCategoryLabel && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-950/80 border border-amber-800/60 text-amber-300 text-[11px] font-semibold">
+                {classCategoryLabel}
+              </span>
+            )}
             {classLabel && (
               <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-semibold">
                 {classLabel}
@@ -101,7 +108,7 @@ export default function LikertDistributionChart({ distribution, stats, fileName,
             )}
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
-            Student counts and proportions across 5-point Likert performance tiers for <strong className="text-slate-300">{subjectLabel}</strong> ({gradeLabel}).
+            Student counts and proportions across 5-point Likert performance tiers for <strong className="text-slate-300">{subjectLabel}</strong> ({gradeLabel}{classCategoryLabel ? ` • ${classCategoryLabel}` : ""}).
           </p>
         </div>
 

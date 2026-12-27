@@ -110,8 +110,29 @@ export function getClassInterpretation(meanLikert) {
 }
 
 /**
+ * Normalize Class_Category values cleanly.
+ * Maps "O/L Classes", "O/L", "OL" -> "O/L Classes"
+ * Maps "A/L Classes", "A/L", "AL" -> "A/L Classes"
+ * Defaults missing/empty values to "Unspecified" while preserving custom strings.
+ */
+export function normalizeClassCategory(rawValue) {
+  if (rawValue === null || rawValue === undefined) return "Unspecified";
+  const cleaned = String(rawValue).trim();
+  if (!cleaned) return "Unspecified";
+
+  const key = cleaned.toLowerCase().replace(/\s+/g, " ");
+  if (key === "o/l classes" || key === "o/l" || key === "ol" || key === "o-l" || key === "o/l class") {
+    return "O/L Classes";
+  }
+  if (key === "a/l classes" || key === "a/l" || key === "al" || key === "a-l" || key === "a/l class") {
+    return "A/L Classes";
+  }
+  return cleaned;
+}
+
+/**
  * Clean & map raw CSV rows into standardized student evaluation records.
- * Expected headers: Student_ID, Marks_Percentage, School_Name, Zone_Name, Grade, Class, Subject
+ * Expected headers: Student_ID, Marks_Percentage, School_Name, Zone_Name, Grade, Class, Subject, Class_Category
  */
 export function parseAndCleanCsvData(rawRows) {
   if (!Array.isArray(rawRows) || rawRows.length === 0) {
@@ -126,19 +147,23 @@ export function parseAndCleanCsvData(rawRows) {
 
     const keys = Object.keys(row);
 
-    // Find keys flexibly
+    // Find keys flexibly (case-insensitive)
     const idKey = keys.find(k => /student[_\s]?id|id|roll[_\s]?no|index/i.test(k.trim())) || keys[0];
     const marksKey = keys.find(k => /marks[_\s]?percentage|marks|score|percentage|percent|math[s]?/i.test(k.trim())) || keys[1];
     const schoolKey = keys.find(k => /school[_\s]?name|school|institution|center/i.test(k.trim())) || keys[2];
     const zoneKey = keys.find(k => /zone[_\s]?name|zone|education[_\s]?zone/i.test(k.trim()));
-    const gradeKey = keys.find(k => /^grade$|grade[_\s]?level|standard|level/i.test(k.trim()));
-    const classKey = keys.find(k => /^class$|class[_\s]?name|section|division/i.test(k.trim()));
-    const subjectKey = keys.find(k => /^subject$|subject[_\s]?name|course|discipline/i.test(k.trim()));
+    const classCategoryKey = keys.find(k =>
+      /^(class[_\s]?category|exam[_\s]?level|level[_\s]?category|category|level)$/i.test(k.trim())
+    );
+    const gradeKey = keys.find(k => /^(grade|grade[_\s]?level|standard)$/i.test(k.trim()));
+    const classKey = keys.find(k => /^(class|class[_\s]?name|section|division)$/i.test(k.trim()));
+    const subjectKey = keys.find(k => /^(subject|subject[_\s]?name|course|discipline)$/i.test(k.trim()));
 
     const rawId = row[idKey];
     const rawMarks = row[marksKey];
     const rawSchool = row[schoolKey];
     const rawZone = zoneKey ? row[zoneKey] : null;
+    const rawClassCategory = classCategoryKey ? row[classCategoryKey] : null;
     const rawGrade = gradeKey ? row[gradeKey] : null;
     const rawClass = classKey ? row[classKey] : null;
     const rawSubject = subjectKey ? row[subjectKey] : null;
@@ -160,6 +185,7 @@ export function parseAndCleanCsvData(rawRows) {
     const studentId = String(rawId || `STD-${String(records.length + 1).padStart(3, "0")}`).trim();
     const schoolName = String(rawSchool || "Default School").trim();
     const zoneName = String(rawZone || "Central Zone").trim();
+    const classCategory = normalizeClassCategory(rawClassCategory);
     const gradeVal = String(rawGrade || "Grade 10").trim();
     const classVal = String(rawClass || "Class A").trim();
     const subjectVal = String(rawSubject || "General").trim();
@@ -169,6 +195,7 @@ export function parseAndCleanCsvData(rawRows) {
       marks: Math.round(numMarks * 100) / 100,
       school: schoolName,
       zoneName: zoneName || "Central Zone",
+      classCategory,
       grade: gradeVal,
       class: classVal,
       classVal: classVal,
@@ -388,11 +415,12 @@ export function generateSchoolComparisonCsv(records, filterContext = {}) {
 
   // Context metadata comments if filtered
   let csv = "";
-  if (filterContext.subject || filterContext.grade || filterContext.classVal) {
+  if (filterContext.classCategory || filterContext.subject || filterContext.grade || filterContext.classVal) {
+    const catTxt = filterContext.classCategory && filterContext.classCategory !== "all" ? filterContext.classCategory : "All Categories";
     const sTxt = filterContext.subject && filterContext.subject !== "all" ? filterContext.subject : "All Subjects";
     const gTxt = filterContext.grade && filterContext.grade !== "all" ? filterContext.grade : "All Grades";
     const cTxt = filterContext.classVal && filterContext.classVal !== "all" ? filterContext.classVal : "All Classes";
-    csv += `# Filter Scope: Subject: ${sTxt} | Grade: ${gTxt} | Class: ${cTxt}\n`;
+    csv += `# Filter Scope: Class Category: ${catTxt} | Subject: ${sTxt} | Grade: ${gTxt} | Class: ${cTxt}\n`;
   }
 
   csv += "School,Education Zone,Sample Size,Likert Mean,Mean Marks (%),Grade,Rank,Pass Rate (%),Excellent (5),Good (4),Satisfactory (3),Poor (2),Very Poor (1)\n";

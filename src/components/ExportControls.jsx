@@ -18,6 +18,7 @@ export default function ExportControls({ records, stats, fileName, filterContext
   const currentStats = stats || aggregateEvaluationData(records);
 
   const activeFilters = [];
+  if (filterContext.classCategory && filterContext.classCategory !== "all") activeFilters.push(`Category: ${filterContext.classCategory}`);
   if (filterContext.subject && filterContext.subject !== "all") activeFilters.push(`Subject: ${filterContext.subject}`);
   if (filterContext.grade && filterContext.grade !== "all") activeFilters.push(`Grade: ${filterContext.grade}`);
   if (filterContext.classVal && filterContext.classVal !== "all") activeFilters.push(`Class: ${filterContext.classVal}`);
